@@ -1,0 +1,10 @@
+# Kişisel 2026 sürüş ve kasa verileri herkese açık repoya yüklenmesin
+src/data2026.js
+
+# İndirilen veya yerel yedek/çıktı dosyaları
+*.xlsx
+*.csv
+*.json
+!manifest.json
+.DS_Store
+Thumbs.db

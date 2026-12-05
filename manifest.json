@@ -1,0 +1,19 @@
+{
+  "name": "Rullstolstaxi Kasa & Semester Takip",
+  "short_name": "Taxi Kasa",
+  "description": "İsveç Rullstolstaxi sürüş, prosent, Skattetabell 33:1 ve yıllık semester takip uygulaması",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

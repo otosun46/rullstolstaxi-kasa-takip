@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Taxi Kasa" />
+  <title>Rullstolstaxi Kasa & Semester Takip</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/icon.svg" />
+  <link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🚐</div>
+        <div>
+          <h1>Rullstolstaxi Kasa &amp; Semester</h1>
+          <p class="subtitle">İsveç Taksimetre, Prosent, Skattetabell 33:1 &amp; Yıllık Devir Takibi</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="year-switcher">
+          <label for="yearSelect">Yıl</label>
+          <select id="yearSelect"></select>
+          <button id="addYearBtn" class="btn btn-ghost btn-sm" title="Yeni Yıl Ekle">+ Yıl</button>
+        </div>
+
+        <nav class="tabs" aria-label="Ana menü">
+          <button class="tab-btn active" data-tab="monthly">Aylık Sürüş &amp; Kasa</button>
+          <button class="tab-btn" data-tab="annual">Yıllık Rapor &amp; Grafikler</button>
+          <button class="tab-btn" data-tab="settings">Vergi Tablosu &amp; Yedek</button>
+        </nav>
+
+        <div class="quick-exports">
+          <button id="syncBadgeBtn" class="btn btn-ghost btn-sm sync-pill" title="GitHub Gist Senkronizasyon Durumu">☁️ Bağlı Değil</button>
+          <button id="exportXlsxBtn" class="btn btn-primary btn-sm">Excel (.xlsx) İndir</button>
+          <button id="exportCsvBtn" class="btn btn-secondary btn-sm" title="Noktalı virgüllü Excel uyumlu CSV">CSV</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-container">
+      <!-- MONTHLY VIEW -->
+      <section id="tab-monthly" class="tab-panel active">
+        <div id="monthPills" class="month-pills"></div>
+
+        <!-- KPI Cards -->
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-label">Aylık Kasa &amp; Tahmin</span>
+              <span id="kpiWorkedBadge" class="badge badge-neutral">0 / 25 gün</span>
+            </div>
+            <div class="kpi-value" id="kpiActualKasa">0 kr</div>
+            <div class="kpi-sub" id="kpiKasaSub">Günlük ortalama: 0 kr</div>
+            <div class="radar-wrap">
+              <div class="radar-bar-bg">
+                <div id="radarFill" class="radar-bar-fill" style="width:0%"></div>
+                <div class="radar-mark" style="left:83.3%" title="100.000 kr (%35)"></div>
+                <div class="radar-mark" style="left:91.6%" title="110.000 kr (%36)"></div>
+              </div>
+              <div class="radar-legend">
+                <span id="radarProjectedText">Tahmin: 0 kr</span>
+                <span id="radarNeededText">Hedef: 120.000 kr</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-label">Prosent &amp; Hakediş</span>
+              <span id="kpiPctBadge" class="badge badge-accent">%34</span>
+            </div>
+            <div class="kpi-value" id="kpiGrossPay">0 kr</div>
+            <div class="kpi-sub" id="kpiAfterVatSub">KDV (%6) sonrası: 0 kr</div>
+            <div class="kpi-foot" id="kpiProjectedPaySub">Tahmini hakediş: 0 kr</div>
+          </article>
+
+          <article class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-label">Bordro &amp; Skattetabell 33:1</span>
+              <span id="kpiTaxBadge" class="badge badge-info">Otomatik</span>
+            </div>
+            <div class="kpi-value" id="kpiNetPay">0 kr</div>
+            <div class="kpi-sub" id="kpiForeskattSub">Föreskatt: 40.000 kr · Vergi: 8.402 kr</div>
+            <div class="kpi-foot" id="kpiTaxSourceSub">Skattetabell 33:1</div>
+          </article>
+
+          <article class="kpi-card kpi-semester">
+            <div class="kpi-header">
+              <span class="kpi-label">Semester Birikimi</span>
+              <span id="kpiSemDeltaBadge" class="badge badge-neutral">Bu ay: 0 kr</span>
+            </div>
+            <div class="kpi-value" id="kpiCumSemester">0 kr</div>
+            <div class="kpi-sub" id="kpiSemCarrySub">Önceki aydan: 0 kr</div>
+            <div class="kpi-foot" id="kpiSemProjSub">Ay sonu tahmini: 0 kr</div>
+          </article>
+        </div>
+
+        <!-- Monthly Settings Bar -->
+        <section class="card month-config-card">
+          <div class="card-title-row">
+            <h2 id="activeMonthTitle">Kasım 2026 Ayarları</h2>
+            <div class="toggle-group">
+              <label class="switch-label" title="Şarj cihazı tamiri yapılan aylarda orana +1 puan ekler">
+                <input type="checkbox" id="cfgRepairBonus" />
+                <span class="switch-slider"></span>
+                <span>🔧 Şarj Cihazı Tamir Bonusu (+%1)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="config-grid">
+            <div class="field">
+              <label for="cfgPlannedDays">Planlanan Gün</label>
+              <input type="number" id="cfgPlannedDays" min="1" max="31" step="1" />
+            </div>
+            <div class="field">
+              <label for="cfgForeskatt">
+                Föreskatt (kr)
+                <span class="mini-presets">
+                  <button type="button" class="preset-btn" data-foreskatt="40000">40k</button>
+                  <button type="button" class="preset-btn" data-foreskatt="38500">38.5k</button>
+                  <button type="button" class="preset-btn" data-foreskatt="60000">60k</button>
+                </span>
+              </label>
+              <input type="number" id="cfgForeskatt" min="0" step="100" />
+            </div>
+            <div class="field">
+              <label for="cfgKasaDiff">Ay Sonu Fark / Düzeltme (kr)</label>
+              <input type="number" id="cfgKasaDiff" step="1" title="Taksimetre toplamı ile resmi bordro kasası arasındaki fark veya devir" />
+            </div>
+            <div class="field">
+              <label for="cfgLockedPct">Prosent Modu</label>
+              <select id="cfgLockedPct">
+                <option value="">Otomatik (Kademeli)</option>
+                <option value="34">Sabit %34</option>
+                <option value="35">Sabit %35</option>
+                <option value="36">Sabit %36</option>
+                <option value="37">Sabit %37</option>
+                <option value="38">Sabit %38</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfgTaxOverride">
+                Vergi (kr)
+                <label class="inline-check">
+                  <input type="checkbox" id="cfgManualTaxCheck" />
+                  <span>Elle</span>
+                </label>
+              </label>
+              <input type="number" id="cfgTaxOverride" min="0" step="1" />
+            </div>
+            <div class="field field-wide">
+              <label for="cfgMonthNote">Ay Notu</label>
+              <input type="text" id="cfgMonthNote" placeholder="Örn: Şarj cihazı tamiri nedeniyle +%1 bonus..." />
+            </div>
+          </div>
+        </section>
+
+        <!-- Daily Entry Form -->
+        <section class="card entry-form-card">
+          <div class="card-title-row">
+            <h2 id="entryFormTitle">Günlük Taksimetre Raporu Ekle</h2>
+            <div class="live-entry-preview" id="liveEntryPreview">
+              <span>Süre: <strong>—</strong></span>
+              <span>Betalda %: <strong>0.0%</strong></span>
+            </div>
+          </div>
+
+          <form id="entryForm" class="entry-form-grid">
+            <input type="hidden" id="editEntryId" value="" />
+            <div class="field">
+              <label for="inDay">Gün (1-31)</label>
+              <input type="number" id="inDay" min="1" max="31" required />
+            </div>
+            <div class="field">
+              <label for="inStart">Start tid</label>
+              <input type="time" id="inStart" />
+            </div>
+            <div class="field">
+              <label for="inSlut">Sluttid</label>
+              <input type="time" id="inSlut" />
+            </div>
+            <div class="field">
+              <label for="inTrafikKm">Trafik km</label>
+              <input type="number" id="inTrafikKm" min="0" step="0.1" placeholder="0" />
+            </div>
+            <div class="field">
+              <label for="inBetaldaKm">Betalda km</label>
+              <input type="number" id="inBetaldaKm" min="0" step="0.1" placeholder="0" />
+            </div>
+            <div class="field">
+              <label for="inKasa">Kasa (kr)</label>
+              <input type="number" id="inKasa" min="0" step="1" required placeholder="0" />
+            </div>
+            <div class="field">
+              <label for="inApp">App / Görev</label>
+              <input type="number" id="inApp" min="0" step="1" placeholder="0" />
+            </div>
+            <div class="field field-note">
+              <label for="inNote">
+                Açıklama
+                <span class="note-chips">
+                  <button type="button" class="chip-btn" data-note="Bom">Bom</button>
+                  <button type="button" class="chip-btn" data-note="Hurbil">Hurbil</button>
+                  <button type="button" class="chip-btn" data-note="Jourbil">Jourbil</button>
+                  <button type="button" class="chip-btn" data-note="Araç arızalı">Arıza</button>
+                </span>
+              </label>
+              <input type="text" id="inNote" placeholder="İsteğe bağlı not..." />
+            </div>
+            <div class="form-actions">
+              <button type="submit" id="saveEntryBtn" class="btn btn-primary">Kaydet</button>
+              <button type="button" id="cancelEditBtn" class="btn btn-ghost hidden">İptal</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Daily Entries Table -->
+        <section class="card">
+          <div class="card-title-row">
+            <h2>Günlük Sürüş Kayıtları</h2>
+            <div class="table-meta" id="tableSummaryMeta">0 kayıt · 0 trafik km · 0 betalda km</div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Gün</th>
+                  <th>Start</th>
+                  <th>Slut</th>
+                  <th>Süre</th>
+                  <th class="num">Trafik km</th>
+                  <th class="num">Betalda km</th>
+                  <th class="num">Betalda %</th>
+                  <th class="num">Kasa (kr)</th>
+                  <th class="num">App / Görev</th>
+                  <th>Açıklama</th>
+                  <th class="actions-col">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="entriesTableBody"></tbody>
+              <tfoot id="entriesTableFoot"></tfoot>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- ANNUAL VIEW -->
+      <section id="tab-annual" class="tab-panel">
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <div class="kpi-label">Yıllık Toplam Kasa</div>
+            <div class="kpi-value" id="annTotalKasa">0 kr</div>
+            <div class="kpi-sub" id="annKdvSub">KDV sonrası: 0 kr</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">Çalışılan Gün &amp; Ortalama</div>
+            <div class="kpi-value" id="annWorkedDays">0 gün</div>
+            <div class="kpi-sub" id="annDailyAvgSub">Günlük ortalama: 0 kr</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-label">Ortalama Betalda Km</div>
+            <div class="kpi-value" id="annBetaldaPct">0%</div>
+            <div class="kpi-sub" id="annNetPaySub">Toplam Ele Geçen: 0 kr</div>
+          </article>
+          <article class="kpi-card kpi-semester">
+            <div class="kpi-label">Yıl Sonu Semester Bakiyesi</div>
+            <div class="kpi-value" id="annEndSemester">0 kr</div>
+            <div class="kpi-sub" id="annCarrySub">Önceki yıl devri: 0 kr</div>
+          </article>
+        </div>
+
+        <div class="charts-grid">
+          <section class="card">
+            <div class="card-title-row">
+              <h2>Aylık Kasa &amp; 120.000 kr Hedefi</h2>
+              <span class="chart-legend">Yeşil: ≥120k (%37) · Mavi: 110–119k (%36) · Turuncu: &lt;110k</span>
+            </div>
+            <div id="kasaChartContainer" class="svg-chart"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-title-row">
+              <h2>Kümülatif Semester Bakiyesi</h2>
+              <span class="chart-legend">Önceki yıldan devir dahil net birikim (kr)</span>
+            </div>
+            <div id="semesterChartContainer" class="svg-chart"></div>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="card-title-row">
+            <h2 id="annualTableTitle">2026 Yıllık Özet Raporu</h2>
+            <button id="exportXlsxBtn2" class="btn btn-primary btn-sm">Excel (.xlsx) İndir</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Ay</th>
+                  <th class="num">Gün</th>
+                  <th class="num">Günlük Toplam</th>
+                  <th class="num">Fark</th>
+                  <th class="num">Esas Kasa</th>
+                  <th class="num">KDV Sonrası</th>
+                  <th class="num">Prosent</th>
+                  <th class="num">Hakediş</th>
+                  <th class="num">Föreskatt</th>
+                  <th class="num">Vergi</th>
+                  <th class="num">Ele Geçen</th>
+                  <th class="num">Aylık Semester</th>
+                  <th class="num">Kümülatif Semester</th>
+                </tr>
+              </thead>
+              <tbody id="annualTableBody"></tbody>
+              <tfoot id="annualTableFoot"></tfoot>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- SETTINGS & BACKUP VIEW -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="settings-grid">
+          <section class="card">
+            <h2>Skattetabell 33, Kolumn 1 (Otomatik Vergi)</h2>
+            <p class="muted">
+              2026 yılı temel maaş aralıkları (<code>38.500 kr → 8.039 kr</code>, <code>40.000 kr → 8.402 kr</code>, <code>60.000 kr → 15.995 kr</code>) yerleşik olarak doğrulanmıştır.
+              İnternete bağlıyken Skatteverket Açık Veri API'sinden (EntryScape) tam resmi tabloyu indirebilirsiniz. 2027 tabloları Skatteverket tarafından Aralık ortasında yayınlanır.
+            </p>
+            <div class="tax-sync-list" id="taxSyncStatus"></div>
+            <div class="btn-row">
+              <button id="syncTax2026Btn" class="btn btn-primary">2026 Resmi Tabloyu Çek (Skatteverket)</button>
+              <button id="syncTax2027Btn" class="btn btn-secondary">2027 Resmi Tabloyu Çek (Skatteverket)</button>
+            </div>
+            <p id="taxSyncMsg" class="status-msg"></p>
+          </section>
+
+          <section class="card">
+            <h2>Genel Varsayılanlar &amp; Devir</h2>
+            <div class="config-grid">
+              <div class="field">
+                <label for="setCarry2025">2025 Yılından Devir Semester (kr)</label>
+                <input type="number" id="setCarry2025" step="1" />
+              </div>
+              <div class="field">
+                <label for="setDefaultDays">Varsayılan Planlanan Gün</label>
+                <input type="number" id="setDefaultDays" min="1" max="31" />
+              </div>
+              <div class="field">
+                <label for="setDefaultForeskatt">Varsayılan Föreskatt (kr)</label>
+                <input type="number" id="setDefaultForeskatt" step="100" />
+              </div>
+              <div class="field">
+                <label for="setTargetKasa">Aylık Kasa Hedefi (%37 sınırı)</label>
+                <input type="number" id="setTargetKasa" step="1000" />
+              </div>
+            </div>
+            <div class="btn-row">
+              <button id="saveSettingsBtn" class="btn btn-primary">Ayarları Kaydet</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2>GitHub Gizli Gist Senkronizasyonu (PC ↔ Telefon)</h2>
+            <p class="muted">
+              Verileriniz yalnızca kendi GitHub hesabınızdaki <strong>Gizli (Secret) Gist</strong> içinde saklanır; herkese açık repoya yazılmaz.
+              Token cihazınızda yerel olarak tutulur.
+            </p>
+            <div class="config-grid">
+              <div class="field field-wide">
+                <label for="gistToken">
+                  GitHub Token (Gist Read/Write yetkili)
+                  <button type="button" id="toggleTokenVisBtn" class="preset-btn">Göster</button>
+                </label>
+                <input type="password" id="gistToken" placeholder="github_pat_... veya ghp_..." autocomplete="off" />
+              </div>
+              <div class="field field-wide">
+                <label for="gistId">Gizli Gist ID (İlk kurulumda boş bırakabilirsiniz)</label>
+                <input type="text" id="gistId" placeholder="Örn: a1b2c3d4e5f6..." autocomplete="off" />
+              </div>
+            </div>
+            <label class="inline-check" style="margin-top:10px;">
+              <input type="checkbox" id="gistAutoSync" checked />
+              <span>Otomatik Senkronizasyon (Açılışta buluttan çek, her kayıtta buluta yaz)</span>
+            </label>
+            <div class="btn-row">
+              <button id="gistCreateBtn" class="btn btn-primary">Yeni Gizli Gist Oluştur &amp; Yükle</button>
+              <button id="gistPullBtn" class="btn btn-secondary">Buluttan Çek</button>
+              <button id="gistPushBtn" class="btn btn-secondary">Buluta Gönder</button>
+              <button id="gistClearBtn" class="btn btn-ghost">Bağlantıyı Kaldır</button>
+            </div>
+            <p id="gistSyncMsg" class="status-msg"></p>
+          </section>
+
+          <section class="card">
+            <h2>Yedekleme, Excel &amp; Veri Yönetimi</h2>
+            <p class="muted">
+              Verileriniz tarayıcınızın yerel belleğinde (<code>localStorage</code>) saklanır. Farklı bir cihaza (telefon/yeni PC) geçerken JSON yedeği alabilir veya yıl sonunda Excel olarak arşivleyebilirsiniz.
+            </p>
+            <div class="btn-row">
+              <button id="exportJsonBtn" class="btn btn-secondary">JSON Yedek İndir</button>
+              <label class="btn btn-secondary file-label">
+                JSON Yedek Yükle
+                <input type="file" id="importJsonInput" accept=".json" hidden />
+              </label>
+              <button id="exportXlsxBtn3" class="btn btn-primary">Aktif Yılı Excel (.xlsx) İndir</button>
+              <button id="exportCsvBtn2" class="btn btn-secondary">Excel Uyumlu CSV İndir</button>
+            </div>
+            <hr class="divider" />
+            <div class="btn-row">
+              <button id="resetSeedBtn" class="btn btn-danger">Orijinal 2026 Verilerine Sıfırla</button>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="src/seedDefault.js"></script>
+  <script src="src/data2026.js"></script>
+  <script src="src/skattetabell.js"></script>
+  <script src="src/calc.js"></script>
+  <script src="src/xlsxExport.js"></script>
+  <script src="src/gistSync.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
