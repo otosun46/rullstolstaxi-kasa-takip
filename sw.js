@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rullstolstaxi-kasa-v2';
+const CACHE_NAME = 'rullstolstaxi-kasa-v3';
 const ASSETS = [
   './',
   './index.html',

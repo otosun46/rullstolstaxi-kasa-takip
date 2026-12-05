@@ -48,6 +48,18 @@
     els.syncBadgeBtn.textContent = label;
   }
 
+  function countStateEntries(st) {
+    const months = (st && st.months) ? Object.values(st.months) : [];
+    let monthsCount = 0;
+    let entriesCount = 0;
+    for (const m of months) {
+      const len = Array.isArray(m.entries) ? m.entries.length : 0;
+      if (len > 0 || (Number(m.kasaDiff) || 0) !== 0) monthsCount++;
+      entriesCount += len;
+    }
+    return { monthsCount, entriesCount };
+  }
+
   function saveState(nextState, skipRemoteSync = false) {
     nextState.updatedAt = new Date().toISOString();
     try {
@@ -58,7 +70,8 @@
 
     if (!skipRemoteSync && window.GistSync) {
       const cfg = window.GistSync.loadConfig();
-      if (cfg.autoSync && window.GistSync.isConfigured(cfg)) {
+      const stats = countStateEntries(state);
+      if (cfg.autoSync && window.GistSync.isConfigured(cfg) && stats.entriesCount > 0) {
         updateSyncBadge('syncing', '☁️ Kaydediliyor...');
         clearTimeout(syncPushTimer);
         syncPushTimer = setTimeout(async () => {
@@ -879,6 +892,10 @@
       els.gistSyncMsg.textContent = 'Lütfen önce GitHub Token yapıştırın.';
       return;
     }
+    const localStats = countStateEntries(state);
+    if (localStats.entriesCount === 0 && !confirm('Bu cihazda şu an 0 sürüş kaydı var! Verileriniz PC\'deki yerel dosyada ise önce oradan oluşturun. Yine de boş Gist oluşturulsun mu?')) {
+      return;
+    }
     if (els.gistId.value.trim() && !confirm('Mevcut Gist ID yerine sıfırdan yeni bir Gizli Gist oluşturulacak. Devam edilsin mi?')) {
       return;
     }
@@ -889,7 +906,7 @@
       els.gistId.value = res.gistId;
       state.updatedAt = res.state.updatedAt;
       saveState(state, true);
-      els.gistSyncMsg.textContent = `Gizli Gist oluşturuldu! Gist ID: ${res.gistId} (Bunu telefonunuza da girin.)`;
+      els.gistSyncMsg.textContent = `Gizli Gist oluşturuldu (${localStats.monthsCount} ay, ${localStats.entriesCount} kayıt)! Gist ID: ${res.gistId}`;
       updateSyncBadge('synced', '☁️ Senkronize');
       showToast('Gizli Gist oluşturuldu ve veriler yüklendi!');
     } catch (err) {
@@ -904,12 +921,13 @@
     updateSyncBadge('syncing', '☁️ Çekiliyor...');
     try {
       const res = await window.GistSync.pullFromGist(cfg.token, cfg.gistId);
+      const stats = countStateEntries(res.state);
       state = res.state;
       saveState(state, true);
       renderAll();
-      els.gistSyncMsg.textContent = `Buluttan güncellendi (${new Date().toLocaleTimeString('tr-TR')}).`;
+      els.gistSyncMsg.textContent = `Buluttan çekildi: ${stats.monthsCount} ay, ${stats.entriesCount} sürüş kaydı (${new Date().toLocaleTimeString('tr-TR')}).`;
       updateSyncBadge('synced', '☁️ Senkronize');
-      showToast('Buluttan veriler alındı.');
+      showToast(`Buluttan ${stats.entriesCount} kayıt alındı.`);
     } catch (err) {
       updateSyncBadge('error', '☁️ Hata');
       els.gistSyncMsg.textContent = err.message;
@@ -918,13 +936,17 @@
 
   els.gistPushBtn.addEventListener('click', async () => {
     const cfg = saveGistInputsToCfg();
+    const localStats = countStateEntries(state);
+    if (localStats.entriesCount === 0 && !confirm('Dikkat: Bu cihazda 0 sürüş kaydı var! Buluttaki verinin üzerine boş veri yazmak istediğinize emin misiniz?')) {
+      return;
+    }
     els.gistSyncMsg.textContent = 'Buluta gönderiliyor...';
     updateSyncBadge('syncing', '☁️ Gönderiliyor...');
     try {
       const res = await window.GistSync.pushToGist(cfg.token, cfg.gistId, state);
       state.updatedAt = res.updatedAt;
       saveState(state, true);
-      els.gistSyncMsg.textContent = `Buluta gönderildi (${new Date().toLocaleTimeString('tr-TR')}).`;
+      els.gistSyncMsg.textContent = `Buluta gönderildi: ${localStats.monthsCount} ay, ${localStats.entriesCount} sürüş kaydı (${new Date().toLocaleTimeString('tr-TR')}).`;
       updateSyncBadge('synced', '☁️ Senkronize');
       showToast('Veriler buluta kaydedildi.');
     } catch (err) {
@@ -952,14 +974,14 @@
       const res = await window.GistSync.pullFromGist(cfg.token, cfg.gistId);
       const remoteTs = res.updatedAt ? Date.parse(res.updatedAt) : 0;
       const localTs = state.updatedAt ? Date.parse(state.updatedAt) : 0;
-      const localHasMonths = state.months && Object.keys(state.months).length > 0;
-      const remoteHasMonths = res.state.months && Object.keys(res.state.months).length > 0;
+      const localStats = countStateEntries(state);
+      const remoteStats = countStateEntries(res.state);
 
-      if ((!localHasMonths && remoteHasMonths) || (remoteTs > localTs)) {
+      if ((localStats.entriesCount === 0 && remoteStats.entriesCount > 0) || (remoteTs > localTs && remoteStats.entriesCount > 0)) {
         state = res.state;
         saveState(state, true);
         renderAll();
-        showToast('Buluttan en güncel veriler alındı.');
+        showToast(`Buluttan ${remoteStats.entriesCount} kayıt alındı.`);
       }
       updateSyncBadge('synced', '☁️ Senkronize');
     } catch {
