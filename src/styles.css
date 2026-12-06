@@ -378,6 +378,8 @@ body {
   border-radius: 999px;
   font-size: 0.74rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .badge-neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
@@ -416,6 +418,19 @@ body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 12px;
+  align-items: end;
+}
+
+.month-config-grid {
+  grid-template-columns: 108px 148px minmax(235px, 1fr) 176px 136px minmax(220px, 2fr);
+}
+
+.month-config-grid .field-wide {
+  grid-column: span 1;
+}
+
+.month-config-grid .field label {
+  white-space: nowrap;
 }
 
 .entry-form-grid {
@@ -755,6 +770,15 @@ body {
   font-size: 0.86rem;
   font-weight: 600;
   z-index: 999;
+}
+
+@media (max-width: 1140px) {
+  .month-config-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  }
+  .month-config-grid .field-wide {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 1120px) {
