@@ -309,6 +309,7 @@
     let r = 3;
     for (const m of yearData.months) {
       const active = m.workedDays > 0 || m.kasaDiff !== 0;
+      const fin = m.isFinalized;
       rows.push({
         index: r,
         cells: [
@@ -320,10 +321,10 @@
           makeCell(sst, `F${r}`, active ? Number(m.actualAfterVat.toFixed(2)) : 0, 3, `E${r}/1.06`),
           makeCell(sst, `G${r}`, active ? m.actualPctInfo.final : 0, 2),
           makeCell(sst, `H${r}`, active ? Number(m.actualGrossPay.toFixed(2)) : 0, 3),
-          makeCell(sst, `I${r}`, active ? m.foreskatt : 0, 2),
-          makeCell(sst, `J${r}`, active ? m.tax : 0, 2),
-          makeCell(sst, `K${r}`, active ? m.netPay : 0, 2, `I${r}-J${r}`),
-          makeCell(sst, `L${r}`, active ? Number(m.actualSemester.toFixed(2)) : 0, 3, `H${r}-I${r}`),
+          makeCell(sst, `I${r}`, fin ? m.foreskatt : 0, 2),
+          makeCell(sst, `J${r}`, fin ? m.tax : 0, 2),
+          makeCell(sst, `K${r}`, fin ? m.netPay : 0, 2, `I${r}-J${r}`),
+          makeCell(sst, `L${r}`, fin ? Number(m.actualSemester.toFixed(2)) : 0, 3, fin ? `H${r}-I${r}` : null),
           makeCell(sst, `M${r}`, Number(m.cumulativeSemester.toFixed(2)), 3, `M${r - 1}+L${r}`)
         ]
       });

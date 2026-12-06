@@ -126,6 +126,7 @@
     // Monthly Config
     activeMonthTitle: document.getElementById('activeMonthTitle'),
     cfgRepairBonus: document.getElementById('cfgRepairBonus'),
+    cfgMonthClosed: document.getElementById('cfgMonthClosed'),
     cfgPlannedDays: document.getElementById('cfgPlannedDays'),
     cfgForeskatt: document.getElementById('cfgForeskatt'),
     cfgKasaDiff: document.getElementById('cfgKasaDiff'),
@@ -317,17 +318,34 @@
       : mCalc.taxLookup.source;
 
     // KPI 4: Semester
-    const prevCum = mCalc.cumulativeSemester - (mCalc.workedDays > 0 || mCalc.kasaDiff !== 0 ? mCalc.actualSemester : 0);
-    const deltaPrefix = mCalc.actualSemester >= 0 ? '+' : '';
-    els.kpiSemDeltaBadge.textContent = `Bu ay: ${deltaPrefix}${fmtKrDec.format(mCalc.actualSemester)} kr`;
-    els.kpiSemDeltaBadge.className = `badge ${mCalc.actualSemester >= 0 ? 'badge-green' : 'badge-red'}`;
-    els.kpiCumSemester.textContent = `${fmtKrDec.format(mCalc.cumulativeSemester)} kr`;
-    els.kpiSemCarrySub.textContent = `Önceki aydan devir: ${fmtKrDec.format(prevCum)} kr`;
-    els.kpiSemProjSub.textContent = `Ay sonu tahmini katkı: ${mCalc.projectedSemester >= 0 ? '+' : ''}${fmtKrDec.format(mCalc.projectedSemester)} kr`;
+    if (mCalc.isInProgress) {
+      const projDeltaPrefix = mCalc.projectedSemester >= 0 ? '+' : '';
+      const projCum = mCalc.cumulativeSemester + mCalc.projectedSemester;
+      els.kpiSemDeltaBadge.textContent = `Tahmini: ${projDeltaPrefix}${fmtKrDec.format(mCalc.projectedSemester)} kr`;
+      els.kpiSemDeltaBadge.className = `badge ${mCalc.projectedSemester >= 0 ? 'badge-green' : 'badge-amber'}`;
+      els.kpiCumSemester.textContent = `${fmtKrDec.format(mCalc.cumulativeSemester)} kr`;
+      els.kpiSemCarrySub.textContent = `Ay devam ediyor (${mCalc.workedDays}/${mCalc.plannedDays} gün) · Kesinleşmiş bakiye`;
+      els.kpiSemProjSub.textContent = `Ay sonu tahmini toplam: ${fmtKrDec.format(projCum)} kr`;
+    } else if (mCalc.isFinalized) {
+      const prevCum = mCalc.cumulativeSemester - mCalc.actualSemester;
+      const deltaPrefix = mCalc.actualSemester >= 0 ? '+' : '';
+      els.kpiSemDeltaBadge.textContent = `Bu ay: ${deltaPrefix}${fmtKrDec.format(mCalc.actualSemester)} kr`;
+      els.kpiSemDeltaBadge.className = `badge ${mCalc.actualSemester >= 0 ? 'badge-green' : 'badge-red'}`;
+      els.kpiCumSemester.textContent = `${fmtKrDec.format(mCalc.cumulativeSemester)} kr`;
+      els.kpiSemCarrySub.textContent = `Önceki aydan devir: ${fmtKrDec.format(prevCum)} kr`;
+      els.kpiSemProjSub.textContent = `Ay kesinleşti · Tahmini katkı: ${mCalc.projectedSemester >= 0 ? '+' : ''}${fmtKrDec.format(mCalc.projectedSemester)} kr`;
+    } else {
+      els.kpiSemDeltaBadge.textContent = 'Bu ay: 0 kr';
+      els.kpiSemDeltaBadge.className = 'badge badge-neutral';
+      els.kpiCumSemester.textContent = `${fmtKrDec.format(mCalc.cumulativeSemester)} kr`;
+      els.kpiSemCarrySub.textContent = `Önceki aydan devir: ${fmtKrDec.format(mCalc.cumulativeSemester)} kr`;
+      els.kpiSemProjSub.textContent = 'Kayıt girildiğinde ay sonu tahmini hesaplanır';
+    }
 
     // Config Inputs
     els.activeMonthTitle.textContent = `${mCalc.nameTr} ${activeYear} — Ayarlar`;
     els.cfgRepairBonus.checked = Boolean(mCalc.repairBonus);
+    els.cfgMonthClosed.checked = Boolean(mCalc.isFinalized);
     els.cfgPlannedDays.value = mCalc.plannedDays;
     els.cfgForeskatt.value = mCalc.foreskatt;
     els.cfgKasaDiff.value = mCalc.kasaDiff;
@@ -428,7 +446,12 @@
       </tr>
     ` + yearData.months.map(m => {
       const active = m.workedDays > 0 || m.kasaDiff !== 0;
-      const semClass = m.actualSemester >= 0 ? 'pos' : 'neg';
+      const semText = m.isFinalized
+        ? `${m.actualSemester >= 0 ? '+' : ''}${fmtKrDec.format(m.actualSemester)}`
+        : (m.isInProgress ? `Tahmini: ${m.projectedSemester >= 0 ? '+' : ''}${fmtKrDec.format(m.projectedSemester)}` : '—');
+      const semClass = m.isFinalized
+        ? (m.actualSemester >= 0 ? 'pos' : 'neg')
+        : 'muted';
       return `
         <tr class="${active ? '' : 'muted'}">
           <td><strong>${escapeHtml(m.nameTr)}</strong>${m.repairBonus ? ' 🔧' : ''}</td>
@@ -439,10 +462,10 @@
           <td class="num">${active ? fmtKrDec.format(m.actualAfterVat) : '—'}</td>
           <td class="num">${active ? '%' + m.actualPctInfo.final : '—'}</td>
           <td class="num">${active ? fmtKrDec.format(m.actualGrossPay) : '—'}</td>
-          <td class="num">${active ? fmtKr.format(m.foreskatt) : '—'}</td>
-          <td class="num">${active ? fmtKr.format(m.tax) : '—'}</td>
-          <td class="num">${active ? fmtKr.format(Math.round(m.netPay)) : '—'}</td>
-          <td class="num ${active ? semClass : ''}">${active ? (m.actualSemester >= 0 ? '+' : '') + fmtKrDec.format(m.actualSemester) : '—'}</td>
+          <td class="num">${m.isFinalized ? fmtKr.format(m.foreskatt) : '—'}</td>
+          <td class="num">${m.isFinalized ? fmtKr.format(m.tax) : '—'}</td>
+          <td class="num">${m.isFinalized ? fmtKr.format(Math.round(m.netPay)) : '—'}</td>
+          <td class="num ${semClass}">${semText}</td>
           <td class="num"><strong>${fmtKrDec.format(m.cumulativeSemester)}</strong></td>
         </tr>
       `;
@@ -654,6 +677,7 @@
   function saveMonthConfig() {
     const m = ensureMonthObj(activeYear, activeMonth);
     m.repairBonus = els.cfgRepairBonus.checked;
+    m.monthClosed = els.cfgMonthClosed.checked;
     m.plannedDays = Math.max(1, Number(els.cfgPlannedDays.value) || 25);
     m.foreskatt = Math.max(0, Number(els.cfgForeskatt.value) || 0);
     m.kasaDiff = Number(els.cfgKasaDiff.value) || 0;
@@ -664,10 +688,10 @@
     renderAll();
   }
 
-  [els.cfgRepairBonus, els.cfgPlannedDays, els.cfgForeskatt, els.cfgKasaDiff, els.cfgLockedPct, els.cfgManualTaxCheck, els.cfgTaxOverride, els.cfgMonthNote]
+  [els.cfgRepairBonus, els.cfgMonthClosed, els.cfgPlannedDays, els.cfgForeskatt, els.cfgKasaDiff, els.cfgLockedPct, els.cfgManualTaxCheck, els.cfgTaxOverride, els.cfgMonthNote]
     .forEach(el => el.addEventListener('change', saveMonthConfig));
 
-  document.querySelectorAll('.preset-btn').forEach(btn => {
+  document.querySelectorAll('.preset-btn[data-foreskatt]').forEach(btn => {
     btn.addEventListener('click', () => {
       els.cfgForeskatt.value = btn.dataset.foreskatt;
       saveMonthConfig();

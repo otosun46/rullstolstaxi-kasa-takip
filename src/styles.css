@@ -520,6 +520,12 @@ body {
 }
 
 /* Toggle Switch */
+.toggle-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .switch-label {
   display: inline-flex;
   align-items: center;

@@ -139,6 +139,11 @@
     const neededForTarget = Math.max(0, targetKasa - actualKasa);
     const requiredDailyForTarget = remainingDays > 0 ? neededForTarget / remainingDays : neededForTarget;
 
+    const monthClosed = Boolean(m.monthClosed);
+    const hasRevenueActivity = workedDays > 0 || kasaDiff !== 0;
+    const isFinalized = hasRevenueActivity && (monthClosed || kasaDiff !== 0 || workedDays >= plannedDays);
+    const isInProgress = hasRevenueActivity && !isFinalized;
+
     return {
       key: monthKey(year, monthIndex1),
       year,
@@ -177,6 +182,9 @@
       requiredDailyForTarget,
       repairBonus,
       lockedPct,
+      monthClosed,
+      isFinalized,
+      isInProgress,
       monthNote: m.monthNote || '',
       hasActivity: workedDays > 0 || kasaDiff !== 0 || entries.length > 0 || (m.foreskatt !== undefined && m.foreskatt !== null && m.monthNote)
     };
@@ -221,22 +229,27 @@
       let yearTrafikKm = 0;
       let yearBetaldaKm = 0;
       let activeMonths = 0;
+      let inProgressProjectedSemester = 0;
 
       for (let mIdx = 1; mIdx <= 12; mIdx++) {
         const key = monthKey(y, mIdx);
         const mObj = (state.months && state.months[key]) || null;
         const calc = computeMonth(y, mIdx, mObj, settings);
 
-        // Sadece aktif/veri girilmiş aylarda Semester bakiyesini güncelle
+        // Gelir/gün istatistiklerine aktif ayları dahil et; Semester bakiyesine yalnızca kesinleşen ayları işle
         if (calc.workedDays > 0 || calc.kasaDiff !== 0) {
-          runningSemester += calc.actualSemester;
+          if (calc.isFinalized) {
+            runningSemester += calc.actualSemester;
+            yearSemesterDelta += calc.actualSemester;
+            yearForeskatt += calc.foreskatt;
+            yearTax += calc.tax;
+            yearNetPay += calc.netPay;
+          } else if (calc.isInProgress) {
+            inProgressProjectedSemester += calc.projectedSemester;
+          }
           yearKasa += calc.actualKasa;
           yearAfterVat += calc.actualAfterVat;
           yearGrossPay += calc.actualGrossPay;
-          yearForeskatt += calc.foreskatt;
-          yearTax += calc.tax;
-          yearNetPay += calc.netPay;
-          yearSemesterDelta += calc.actualSemester;
           yearWorkedDays += calc.workedDays;
           yearTrafikKm += calc.sumTrafikKm;
           yearBetaldaKm += calc.sumBetaldaKm;
@@ -250,6 +263,7 @@
         year: y,
         startCarry,
         endCarry: runningSemester,
+        projectedEndCarry: runningSemester + inProgressProjectedSemester,
         months,
         totals: {
           activeMonths,
