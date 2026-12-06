@@ -75,7 +75,7 @@
     const m = monthObj || {};
     const entries = Array.isArray(m.entries) ? m.entries : [];
     const plannedDays = Number(m.plannedDays ?? settings.defaultPlannedDays ?? 25);
-    const kasaDiff = Number(m.kasaDiff ?? 0);
+    const hasOfficialKasa = m.officialKasa !== null && m.officialKasa !== undefined && m.officialKasa !== '' && Number.isFinite(Number(m.officialKasa));
     const repairBonus = Boolean(m.repairBonus);
     const lockedPct = (m.lockedPct !== null && m.lockedPct !== undefined && m.lockedPct !== '')
       ? Number(m.lockedPct)
@@ -121,8 +121,9 @@
     const projectedGrossPay = projectedAfterVat * (projectedPctInfo.final / 100);
     const projectedSemester = projectedGrossPay - foreskatt;
 
-    // Gerçekleşen / resmi kasa (günlük toplam + fark)
-    const actualKasa = sumKasa + kasaDiff;
+    // Gerçekleşen / resmi kasa (Samtrans kasası girilmişse fark otomatik hesaplanır)
+    const actualKasa = hasOfficialKasa ? Number(m.officialKasa) : (sumKasa + Number(m.kasaDiff ?? 0));
+    const kasaDiff = hasOfficialKasa ? (actualKasa - sumKasa) : Number(m.kasaDiff ?? 0);
     const actualAfterVat = actualKasa / 1.06;
     const actualPctInfo = effectiveProsent(actualKasa, repairBonus, lockedPct);
     const actualGrossPay = actualAfterVat * (actualPctInfo.final / 100);
@@ -140,8 +141,8 @@
     const requiredDailyForTarget = remainingDays > 0 ? neededForTarget / remainingDays : neededForTarget;
 
     const monthClosed = Boolean(m.monthClosed);
-    const hasRevenueActivity = workedDays > 0 || kasaDiff !== 0;
-    const isFinalized = hasRevenueActivity && (monthClosed || kasaDiff !== 0 || workedDays >= plannedDays);
+    const hasRevenueActivity = workedDays > 0 || hasOfficialKasa || kasaDiff !== 0;
+    const isFinalized = hasRevenueActivity && (monthClosed || hasOfficialKasa || kasaDiff !== 0 || workedDays >= plannedDays);
     const isInProgress = hasRevenueActivity && !isFinalized;
 
     return {
@@ -155,6 +156,7 @@
       plannedDays,
       sumKasa,
       kasaDiff,
+      hasOfficialKasa,
       actualKasa,
       sumTrafikKm,
       sumBetaldaKm,
@@ -237,7 +239,7 @@
         const calc = computeMonth(y, mIdx, mObj, settings);
 
         // Gelir/gün istatistiklerine aktif ayları dahil et; Semester bakiyesine yalnızca kesinleşen ayları işle
-        if (calc.workedDays > 0 || calc.kasaDiff !== 0) {
+        if (calc.workedDays > 0 || calc.hasOfficialKasa || calc.kasaDiff !== 0) {
           if (calc.isFinalized) {
             runningSemester += calc.actualSemester;
             yearSemesterDelta += calc.actualSemester;

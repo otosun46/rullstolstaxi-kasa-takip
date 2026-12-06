@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="src/styles.css?v=5" />
+  <link rel="stylesheet" href="src/styles.css?v=6" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -138,8 +138,11 @@
               <input type="number" id="cfgForeskatt" min="0" step="100" />
             </div>
             <div class="field">
-              <label for="cfgKasaDiff">Ay Sonu Fark / Düzeltme (kr)</label>
-              <input type="number" id="cfgKasaDiff" step="1" title="Taksimetre toplamı ile resmi bordro kasası arasındaki fark veya devir" />
+              <label for="cfgOfficialKasa">
+                Samtrans Kasa (kr)
+                <span id="cfgDiffHint" class="badge badge-neutral" style="font-size:0.68rem;">Fark: 0 kr</span>
+              </label>
+              <input type="number" id="cfgOfficialKasa" min="0" step="1" placeholder="Ay sonu firmadan gelen kasa" title="Samtrans'tan gelen resmi aylık kasa tutarını girin; taksimetre toplamıyla fark otomatik hesaplanır" />
             </div>
             <div class="field">
               <label for="cfgLockedPct">Prosent Modu</label>
@@ -433,12 +436,12 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="src/seedDefault.js?v=5"></script>
-  <script src="src/data2026.js?v=5"></script>
-  <script src="src/skattetabell.js?v=5"></script>
-  <script src="src/calc.js?v=5"></script>
-  <script src="src/xlsxExport.js?v=5"></script>
-  <script src="src/gistSync.js?v=5"></script>
-  <script src="src/app.js?v=5"></script>
+  <script src="src/seedDefault.js?v=6"></script>
+  <script src="src/data2026.js?v=6"></script>
+  <script src="src/skattetabell.js?v=6"></script>
+  <script src="src/calc.js?v=6"></script>
+  <script src="src/xlsxExport.js?v=6"></script>
+  <script src="src/gistSync.js?v=6"></script>
+  <script src="src/app.js?v=6"></script>
 </body>
 </html>

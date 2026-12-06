@@ -129,7 +129,8 @@
     cfgMonthClosed: document.getElementById('cfgMonthClosed'),
     cfgPlannedDays: document.getElementById('cfgPlannedDays'),
     cfgForeskatt: document.getElementById('cfgForeskatt'),
-    cfgKasaDiff: document.getElementById('cfgKasaDiff'),
+    cfgOfficialKasa: document.getElementById('cfgOfficialKasa'),
+    cfgDiffHint: document.getElementById('cfgDiffHint'),
     cfgLockedPct: document.getElementById('cfgLockedPct'),
     cfgManualTaxCheck: document.getElementById('cfgManualTaxCheck'),
     cfgTaxOverride: document.getElementById('cfgTaxOverride'),
@@ -348,7 +349,19 @@
     els.cfgMonthClosed.checked = Boolean(mCalc.isFinalized);
     els.cfgPlannedDays.value = mCalc.plannedDays;
     els.cfgForeskatt.value = mCalc.foreskatt;
-    els.cfgKasaDiff.value = mCalc.kasaDiff;
+    if (mCalc.hasOfficialKasa || mCalc.kasaDiff !== 0) {
+      els.cfgOfficialKasa.value = Math.round(mCalc.actualKasa);
+    } else {
+      els.cfgOfficialKasa.value = '';
+    }
+    const diffRounded = Math.round(mCalc.kasaDiff);
+    if (diffRounded !== 0) {
+      els.cfgDiffHint.textContent = `Fark: ${diffRounded > 0 ? '+' : ''}${fmtKr.format(diffRounded)} kr`;
+      els.cfgDiffHint.className = `badge ${diffRounded > 0 ? 'badge-green' : 'badge-amber'}`;
+    } else {
+      els.cfgDiffHint.textContent = 'Fark: 0 kr';
+      els.cfgDiffHint.className = 'badge badge-neutral';
+    }
     els.cfgLockedPct.value = mCalc.lockedPct !== null ? String(mCalc.lockedPct) : '';
     els.cfgManualTaxCheck.checked = mCalc.hasTaxOverride;
     els.cfgTaxOverride.disabled = !mCalc.hasTaxOverride;
@@ -680,7 +693,14 @@
     m.monthClosed = els.cfgMonthClosed.checked;
     m.plannedDays = Math.max(1, Number(els.cfgPlannedDays.value) || 25);
     m.foreskatt = Math.max(0, Number(els.cfgForeskatt.value) || 0);
-    m.kasaDiff = Number(els.cfgKasaDiff.value) || 0;
+    const rawOfficial = els.cfgOfficialKasa.value.trim();
+    if (rawOfficial !== '' && Number.isFinite(Number(rawOfficial))) {
+      m.officialKasa = Number(rawOfficial);
+      m.kasaDiff = 0;
+    } else {
+      m.officialKasa = null;
+      m.kasaDiff = 0;
+    }
     m.lockedPct = els.cfgLockedPct.value ? Number(els.cfgLockedPct.value) : null;
     m.taxOverride = els.cfgManualTaxCheck.checked ? (Number(els.cfgTaxOverride.value) || 0) : null;
     m.monthNote = els.cfgMonthNote.value || '';
@@ -688,7 +708,7 @@
     renderAll();
   }
 
-  [els.cfgRepairBonus, els.cfgMonthClosed, els.cfgPlannedDays, els.cfgForeskatt, els.cfgKasaDiff, els.cfgLockedPct, els.cfgManualTaxCheck, els.cfgTaxOverride, els.cfgMonthNote]
+  [els.cfgRepairBonus, els.cfgMonthClosed, els.cfgPlannedDays, els.cfgForeskatt, els.cfgOfficialKasa, els.cfgLockedPct, els.cfgManualTaxCheck, els.cfgTaxOverride, els.cfgMonthNote]
     .forEach(el => el.addEventListener('change', saveMonthConfig));
 
   document.querySelectorAll('.preset-btn[data-foreskatt]').forEach(btn => {

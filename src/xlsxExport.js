@@ -308,7 +308,7 @@
 
     let r = 3;
     for (const m of yearData.months) {
-      const active = m.workedDays > 0 || m.kasaDiff !== 0;
+      const active = m.workedDays > 0 || m.hasOfficialKasa || m.kasaDiff !== 0;
       const fin = m.isFinalized;
       rows.push({
         index: r,
@@ -426,7 +426,7 @@
     lines.push(['YILLIK RAPOR', `${yearData.year - 1} Devir: ${yearData.startCarry.toFixed(2)}`].map(q).join(sep));
     lines.push(['Ay', 'Calisilan Gun', 'Gunluk Toplam', 'Fark', 'Esas Kasa', 'KDV Sonrasi', 'Prosent %', 'Hakedis', 'Foreskatt', 'Vergi', 'Ele Gecen', 'Aylik Semester', 'Kumulatif Semester'].map(q).join(sep));
     for (const m of yearData.months) {
-      const active = m.workedDays > 0 || m.kasaDiff !== 0;
+      const active = m.workedDays > 0 || m.hasOfficialKasa || m.kasaDiff !== 0;
       lines.push([
         m.nameSv,
         active ? m.workedDays : 0,
