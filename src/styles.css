@@ -477,6 +477,10 @@ body {
   border-color: var(--accent);
 }
 
+.field input[data-money-input] {
+  font-variant-numeric: tabular-nums;
+}
+
 .field input:disabled {
   opacity: 0.65;
   cursor: not-allowed;

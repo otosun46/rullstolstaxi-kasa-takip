@@ -275,15 +275,15 @@
       cells: [
         makeCell(sst, `A${val2}`, calc.workedDays, 2),
         makeCell(sst, `B${val2}`, calc.plannedDays, 2),
-        makeCell(sst, `C${val2}`, Number(calc.avgKasa.toFixed(2)), 3, `IF(A${val2}>0,G${sumRow}/A${val2},0)`),
-        makeCell(sst, `D${val2}`, calc.kasaDiff, 2),
-        makeCell(sst, `E${val2}`, calc.actualKasa, 2, `G${sumRow}+D${val2}`),
-        makeCell(sst, `F${val2}`, Number(calc.actualAfterVat.toFixed(2)), 3, `E${val2}/1.06`),
-        makeCell(sst, `G${val2}`, Number(calc.actualGrossPay.toFixed(2)), 3, `F${val2}*${(calc.actualPctInfo.final / 100).toFixed(2)}`),
-        makeCell(sst, `H${val2}`, calc.foreskatt, 2),
-        makeCell(sst, `I${val2}`, calc.tax, 2),
-        makeCell(sst, `J${val2}`, calc.netPay, 2, `H${val2}-I${val2}`),
-        makeCell(sst, `K${val2}`, Number(calc.actualSemester.toFixed(2)), 3, `G${val2}-H${val2}`)
+        makeCell(sst, `C${val2}`, Math.round(calc.avgKasa), 2, `IF(A${val2}>0,G${sumRow}/A${val2},0)`),
+        makeCell(sst, `D${val2}`, Math.round(calc.kasaDiff), 2),
+        makeCell(sst, `E${val2}`, Math.round(calc.actualKasa), 2, `G${sumRow}+D${val2}`),
+        makeCell(sst, `F${val2}`, Math.round(calc.actualAfterVat), 2, `E${val2}/1.06`),
+        makeCell(sst, `G${val2}`, Math.round(calc.actualGrossPay), 2, `F${val2}*${(calc.actualPctInfo.final / 100).toFixed(2)}`),
+        makeCell(sst, `H${val2}`, Math.round(calc.foreskatt), 2),
+        makeCell(sst, `I${val2}`, Math.round(calc.tax), 2),
+        makeCell(sst, `J${val2}`, Math.round(calc.netPay), 2, `H${val2}-I${val2}`),
+        makeCell(sst, `K${val2}`, Math.round(calc.actualSemester), 2, `G${val2}-H${val2}`)
       ]
     });
 
@@ -302,7 +302,7 @@
       index: 2,
       cells: [
         makeCell(sst, 'A2', `${yearData.year - 1} Yilindan Devir`, 1),
-        makeCell(sst, 'M2', Number(yearData.startCarry.toFixed(2)), 3)
+        makeCell(sst, 'M2', Math.round(yearData.startCarry), 2)
       ]
     });
 
@@ -315,17 +315,17 @@
         cells: [
           makeCell(sst, `A${r}`, m.nameSv, 0),
           makeCell(sst, `B${r}`, active ? m.workedDays : 0, 2),
-          makeCell(sst, `C${r}`, active ? m.sumKasa : 0, 2),
-          makeCell(sst, `D${r}`, active ? m.kasaDiff : 0, 2),
-          makeCell(sst, `E${r}`, active ? m.actualKasa : 0, 2, `C${r}+D${r}`),
-          makeCell(sst, `F${r}`, active ? Number(m.actualAfterVat.toFixed(2)) : 0, 3, `E${r}/1.06`),
+          makeCell(sst, `C${r}`, active ? Math.round(m.sumKasa) : 0, 2),
+          makeCell(sst, `D${r}`, active ? Math.round(m.kasaDiff) : 0, 2),
+          makeCell(sst, `E${r}`, active ? Math.round(m.actualKasa) : 0, 2, `C${r}+D${r}`),
+          makeCell(sst, `F${r}`, active ? Math.round(m.actualAfterVat) : 0, 2, `E${r}/1.06`),
           makeCell(sst, `G${r}`, active ? m.actualPctInfo.final : 0, 2),
-          makeCell(sst, `H${r}`, active ? Number(m.actualGrossPay.toFixed(2)) : 0, 3),
-          makeCell(sst, `I${r}`, fin ? m.foreskatt : 0, 2),
-          makeCell(sst, `J${r}`, fin ? m.tax : 0, 2),
-          makeCell(sst, `K${r}`, fin ? m.netPay : 0, 2, `I${r}-J${r}`),
-          makeCell(sst, `L${r}`, fin ? Number(m.actualSemester.toFixed(2)) : 0, 3, fin ? `H${r}-I${r}` : null),
-          makeCell(sst, `M${r}`, Number(m.cumulativeSemester.toFixed(2)), 3, `M${r - 1}+L${r}`)
+          makeCell(sst, `H${r}`, active ? Math.round(m.actualGrossPay) : 0, 2),
+          makeCell(sst, `I${r}`, fin ? Math.round(m.foreskatt) : 0, 2),
+          makeCell(sst, `J${r}`, fin ? Math.round(m.tax) : 0, 2),
+          makeCell(sst, `K${r}`, fin ? Math.round(m.netPay) : 0, 2, `I${r}-J${r}`),
+          makeCell(sst, `L${r}`, fin ? Math.round(m.actualSemester) : 0, 2, fin ? `H${r}-I${r}` : null),
+          makeCell(sst, `M${r}`, Math.round(m.cumulativeSemester), 2, `M${r - 1}+L${r}`)
         ]
       });
       r++;
@@ -336,16 +336,16 @@
       cells: [
         makeCell(sst, `A${r}`, `${yearData.year} GENEL TOPLAM`, 1),
         makeCell(sst, `B${r}`, yearData.totals.workedDays, 1, 'SUM(B3:B14)'),
-        makeCell(sst, `C${r}`, yearData.months.reduce((s, m) => s + ((m.workedDays > 0 || m.kasaDiff !== 0) ? m.sumKasa : 0), 0), 2, 'SUM(C3:C14)'),
-        makeCell(sst, `D${r}`, yearData.months.reduce((s, m) => s + ((m.workedDays > 0 || m.kasaDiff !== 0) ? m.kasaDiff : 0), 0), 2, 'SUM(D3:D14)'),
-        makeCell(sst, `E${r}`, yearData.totals.kasa, 1, 'SUM(E3:E14)'),
-        makeCell(sst, `F${r}`, Number(yearData.totals.afterVat.toFixed(2)), 3, 'SUM(F3:F14)'),
-        makeCell(sst, `H${r}`, Number(yearData.totals.grossPay.toFixed(2)), 3, 'SUM(H3:H14)'),
-        makeCell(sst, `I${r}`, yearData.totals.foreskatt, 1, 'SUM(I3:I14)'),
-        makeCell(sst, `J${r}`, yearData.totals.tax, 1, 'SUM(J3:J14)'),
-        makeCell(sst, `K${r}`, yearData.totals.netPay, 1, 'SUM(K3:K14)'),
-        makeCell(sst, `L${r}`, Number(yearData.totals.semesterDelta.toFixed(2)), 3, 'SUM(L3:L14)'),
-        makeCell(sst, `M${r}`, Number(yearData.endCarry.toFixed(2)), 3, 'M2+L15')
+        makeCell(sst, `C${r}`, Math.round(yearData.months.reduce((s, m) => s + ((m.workedDays > 0 || m.kasaDiff !== 0) ? m.sumKasa : 0), 0)), 2, 'SUM(C3:C14)'),
+        makeCell(sst, `D${r}`, Math.round(yearData.months.reduce((s, m) => s + ((m.workedDays > 0 || m.kasaDiff !== 0) ? m.kasaDiff : 0), 0)), 2, 'SUM(D3:D14)'),
+        makeCell(sst, `E${r}`, Math.round(yearData.totals.kasa), 2, 'SUM(E3:E14)'),
+        makeCell(sst, `F${r}`, Math.round(yearData.totals.afterVat), 2, 'SUM(F3:F14)'),
+        makeCell(sst, `H${r}`, Math.round(yearData.totals.grossPay), 2, 'SUM(H3:H14)'),
+        makeCell(sst, `I${r}`, Math.round(yearData.totals.foreskatt), 2, 'SUM(I3:I14)'),
+        makeCell(sst, `J${r}`, Math.round(yearData.totals.tax), 2, 'SUM(J3:J14)'),
+        makeCell(sst, `K${r}`, Math.round(yearData.totals.netPay), 2, 'SUM(K3:K14)'),
+        makeCell(sst, `L${r}`, Math.round(yearData.totals.semesterDelta), 2, 'SUM(L3:L14)'),
+        makeCell(sst, `M${r}`, Math.round(yearData.endCarry), 2, 'M2+L15')
       ]
     });
 
@@ -423,24 +423,25 @@
     }
 
     lines.push('');
-    lines.push(['YILLIK RAPOR', `${yearData.year - 1} Devir: ${yearData.startCarry.toFixed(2)}`].map(q).join(sep));
+    lines.push(['YILLIK RAPOR', `${yearData.year - 1} Devir: ${Math.round(yearData.startCarry)}`].map(q).join(sep));
     lines.push(['Ay', 'Calisilan Gun', 'Gunluk Toplam', 'Fark', 'Esas Kasa', 'KDV Sonrasi', 'Prosent %', 'Hakedis', 'Foreskatt', 'Vergi', 'Ele Gecen', 'Aylik Semester', 'Kumulatif Semester'].map(q).join(sep));
     for (const m of yearData.months) {
       const active = m.workedDays > 0 || m.hasOfficialKasa || m.kasaDiff !== 0;
+      const fin = m.isFinalized;
       lines.push([
         m.nameSv,
         active ? m.workedDays : 0,
-        active ? m.sumKasa : 0,
-        active ? m.kasaDiff : 0,
-        active ? m.actualKasa : 0,
-        active ? m.actualAfterVat.toFixed(2) : '0.00',
+        active ? Math.round(m.sumKasa) : 0,
+        active ? Math.round(m.kasaDiff) : 0,
+        active ? Math.round(m.actualKasa) : 0,
+        active ? Math.round(m.actualAfterVat) : 0,
         active ? m.actualPctInfo.final : 0,
-        active ? m.actualGrossPay.toFixed(2) : '0.00',
-        active ? m.foreskatt : 0,
-        active ? m.tax : 0,
-        active ? m.netPay : 0,
-        active ? m.actualSemester.toFixed(2) : '0.00',
-        m.cumulativeSemester.toFixed(2)
+        active ? Math.round(m.actualGrossPay) : 0,
+        fin ? Math.round(m.foreskatt) : 0,
+        fin ? Math.round(m.tax) : 0,
+        fin ? Math.round(m.netPay) : 0,
+        fin ? Math.round(m.actualSemester) : 0,
+        Math.round(m.cumulativeSemester)
       ].map(q).join(sep));
     }
 

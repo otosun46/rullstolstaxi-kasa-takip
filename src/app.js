@@ -5,8 +5,131 @@
   const STATE_KEY = 'rullstolstaxi_kasa_state_v1';
 
   const fmtKr = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 });
-  const fmtKrDec = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtNum = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 1 });
+
+  function roundKr(val) {
+    const r = Math.round(Number(val) || 0);
+    return r === 0 ? 0 : r;
+  }
+
+  function formatKr(val) {
+    return fmtKr.format(roundKr(val));
+  }
+
+  function formatSignedKr(val) {
+    const r = roundKr(val);
+    return `${r > 0 ? '+' : ''}${fmtKr.format(r)}`;
+  }
+
+  function parseMoneyInput(raw, allowNegative = false) {
+    if (raw === null || raw === undefined) return null;
+    let s = String(raw).trim();
+    if (!s) return null;
+    s = s.replace(/\u2212/g, '-').replace(/[\s\u00A0\u202F]+/g, '');
+    const isNeg = allowNegative && s.startsWith('-');
+    s = s.replace(/^[+-]+/, '');
+    if (!s) return null;
+
+    if (s.includes(',')) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+      s = s.replace(/\./g, '');
+    }
+
+    const num = Number(s);
+    if (!Number.isFinite(num)) return null;
+    const rounded = roundKr(isNeg ? -Math.abs(num) : Math.abs(num));
+    return allowNegative ? rounded : Math.max(0, rounded);
+  }
+
+  function formatMoneyInputLive(input, allowNeg) {
+    const raw = input.value;
+    if (!raw) return;
+    if (!/^-?[\d\s\u00A0\u202F]*$/.test(raw.replace(/\u2212/g, '-'))) return;
+
+    const sel = input.selectionStart ?? raw.length;
+    const before = raw.slice(0, sel).replace(/\u2212/g, '-');
+    const tokensBefore = (before.match(allowNeg ? /[\d-]/g : /\d/g) || []).length;
+
+    const normalized = raw.replace(/\u2212/g, '-').replace(/[\s\u00A0\u202F]+/g, '');
+    if (allowNeg && normalized === '-') {
+      input.value = '-';
+      return;
+    }
+    const isNeg = allowNeg && normalized.startsWith('-');
+    const digits = normalized.replace(/\D/g, '');
+    if (!digits) {
+      input.value = '';
+      return;
+    }
+    const num = Number(digits) * (isNeg ? -1 : 1);
+    const formatted = formatKr(num);
+    if (formatted === raw) return;
+
+    input.value = formatted;
+    let seen = 0;
+    let newPos = formatted.length;
+    for (let i = 0; i < formatted.length; i++) {
+      if (seen >= tokensBefore) {
+        newPos = i;
+        break;
+      }
+      const ch = formatted[i];
+      if (/\d/.test(ch) || (allowNeg && (ch === '-' || ch === '\u2212'))) {
+        seen++;
+      }
+    }
+    if (tokensBefore === 0) newPos = 0;
+    try {
+      input.setSelectionRange(newPos, newPos);
+    } catch {
+      // ignore
+    }
+  }
+
+  function bindMoneyInputs() {
+    document.querySelectorAll('input[data-money-input]').forEach(input => {
+      const allowNeg = input.dataset.allowNegative === '1';
+      let focusParsed = null;
+
+      input.addEventListener('focus', () => {
+        focusParsed = parseMoneyInput(input.value, allowNeg);
+      });
+
+      input.addEventListener('input', () => {
+        formatMoneyInputLive(input, allowNeg);
+      });
+
+      input.addEventListener('blur', () => {
+        const parsed = parseMoneyInput(input.value, allowNeg);
+        input.value = parsed !== null ? formatKr(parsed) : '';
+        if (parsed !== focusParsed && input.closest('.month-config-card')) {
+          focusParsed = parsed;
+          saveMonthConfig();
+        }
+      });
+
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && input.closest('.month-config-card')) {
+          input.blur();
+          return;
+        }
+        if (e.key === 'Backspace' && input.selectionStart === input.selectionEnd && input.selectionStart > 1) {
+          const pos = input.selectionStart;
+          if (/[\s\u00A0\u202F]/.test(input.value[pos - 1])) {
+            e.preventDefault();
+            input.value = input.value.slice(0, pos - 2) + input.value.slice(pos);
+            try {
+              input.setSelectionRange(pos - 2, pos - 2);
+            } catch {
+              // ignore
+            }
+            formatMoneyInputLive(input, allowNeg);
+          }
+        }
+      });
+    });
+  }
 
   function escapeHtml(str) {
     return String(str ?? '')
@@ -247,7 +370,7 @@
         ? 'badge-green'
         : (m.actualPctInfo.final === 36 ? 'badge-accent' : 'badge-amber');
       const hasData = m.workedDays > 0 || m.kasaDiff !== 0;
-      const kasaTxt = hasData ? `${fmtKr.format(Math.round(m.actualKasa))} kr` : '—';
+      const kasaTxt = hasData ? `${formatKr(m.actualKasa)} kr` : '—';
       const wrench = m.repairBonus ? ' 🔧' : '';
       return `
         <button type="button" class="month-pill ${isActive ? 'active' : ''}" data-month="${m.month}">
@@ -279,23 +402,24 @@
 
     // KPI 1: Kasa & Radar
     els.kpiWorkedBadge.textContent = `${mCalc.workedDays} / ${mCalc.plannedDays} gün`;
-    els.kpiActualKasa.textContent = `${fmtKr.format(Math.round(mCalc.actualKasa))} kr`;
-    const diffLabel = mCalc.kasaDiff !== 0
-      ? ` (Günlük: ${fmtKr.format(Math.round(mCalc.sumKasa))}, Fark: ${mCalc.kasaDiff > 0 ? '+' : ''}${fmtKr.format(mCalc.kasaDiff)})`
+    els.kpiActualKasa.textContent = `${formatKr(mCalc.actualKasa)} kr`;
+    const diffRounded = roundKr(mCalc.kasaDiff);
+    const diffLabel = diffRounded !== 0
+      ? ` (Günlük: ${formatKr(mCalc.sumKasa)}, Fark: ${formatSignedKr(diffRounded)})`
       : '';
-    els.kpiKasaSub.textContent = `Günlük ortalama: ${fmtKr.format(Math.round(mCalc.avgKasa))} kr${diffLabel}`;
+    els.kpiKasaSub.textContent = `Günlük ortalama: ${formatKr(mCalc.avgKasa)} kr${diffLabel}`;
 
     const fillPct = Math.min(100, Math.max(0, (mCalc.actualKasa / targetKasa) * 100));
     els.radarFill.style.width = `${fillPct.toFixed(1)}%`;
-    els.radarProjectedText.textContent = `Ay sonu tahmin: ${fmtKr.format(Math.round(mCalc.projectedKasa))} kr`;
+    els.radarProjectedText.textContent = `Ay sonu tahmin: ${formatKr(mCalc.projectedKasa)} kr`;
     if (mCalc.actualKasa >= targetKasa) {
-      els.radarNeededText.textContent = `🎯 ${fmtKr.format(targetKasa)} hedefi aşıldı (+${fmtKr.format(Math.round(mCalc.actualKasa - targetKasa))} kr)`;
+      els.radarNeededText.textContent = `🎯 ${formatKr(targetKasa)} hedefi aşıldı (+${formatKr(mCalc.actualKasa - targetKasa)} kr)`;
       els.radarNeededText.className = 'pos';
     } else if (mCalc.remainingDays > 0) {
-      els.radarNeededText.textContent = `Kalan ${mCalc.remainingDays} günde günlük ${fmtKr.format(Math.ceil(mCalc.requiredDailyForTarget))} kr gerek`;
+      els.radarNeededText.textContent = `Kalan ${mCalc.remainingDays} günde günlük ${formatKr(Math.ceil(mCalc.requiredDailyForTarget))} kr gerek`;
       els.radarNeededText.className = '';
     } else {
-      els.radarNeededText.textContent = `${fmtKr.format(targetKasa)} hedefe ${fmtKr.format(Math.round(mCalc.neededForTarget))} kr kaldı`;
+      els.radarNeededText.textContent = `${formatKr(targetKasa)} hedefe ${formatKr(mCalc.neededForTarget)} kr kaldı`;
       els.radarNeededText.className = '';
     }
 
@@ -305,41 +429,39 @@
     else if (mCalc.repairBonus) pctText += ` (%${mCalc.actualPctInfo.base}+1 Tamir)`;
     els.kpiPctBadge.textContent = pctText;
     els.kpiPctBadge.className = `badge ${mCalc.actualPctInfo.final >= 37 ? 'badge-green' : mCalc.actualPctInfo.final === 36 ? 'badge-accent' : 'badge-amber'}`;
-    els.kpiGrossPay.textContent = `${fmtKrDec.format(mCalc.actualGrossPay)} kr`;
-    els.kpiAfterVatSub.textContent = `KDV (%6) sonrası: ${fmtKrDec.format(mCalc.actualAfterVat)} kr`;
-    els.kpiProjectedPaySub.textContent = `Tahmini hakediş (%${mCalc.projectedPctInfo.final}): ${fmtKrDec.format(mCalc.projectedGrossPay)} kr`;
+    els.kpiGrossPay.textContent = `${formatKr(mCalc.actualGrossPay)} kr`;
+    els.kpiAfterVatSub.textContent = `KDV (%6) sonrası: ${formatKr(mCalc.actualAfterVat)} kr`;
+    els.kpiProjectedPaySub.textContent = `Tahmini hakediş (%${mCalc.projectedPctInfo.final}): ${formatKr(mCalc.projectedGrossPay)} kr`;
 
     // KPI 3: Payroll & Tax
     els.kpiTaxBadge.textContent = mCalc.hasTaxOverride ? 'Manuel Vergi' : 'Skattetabell 33:1';
     els.kpiTaxBadge.className = `badge ${mCalc.hasTaxOverride ? 'badge-amber' : 'badge-info'}`;
-    els.kpiNetPay.textContent = `${fmtKr.format(Math.round(mCalc.netPay))} kr`;
-    els.kpiForeskattSub.textContent = `Föreskatt: ${fmtKr.format(mCalc.foreskatt)} kr · Vergi: ${fmtKr.format(mCalc.tax)} kr`;
+    els.kpiNetPay.textContent = `${formatKr(mCalc.netPay)} kr`;
+    els.kpiForeskattSub.textContent = `Föreskatt: ${formatKr(mCalc.foreskatt)} kr · Vergi: ${formatKr(mCalc.tax)} kr`;
     els.kpiTaxSourceSub.textContent = mCalc.hasTaxOverride
-      ? `Manuel girildi (Tablo 33:1 karşılığı: ${fmtKr.format(mCalc.taxLookup.tax)} kr)`
+      ? `Manuel girildi (Tablo 33:1 karşılığı: ${formatKr(mCalc.taxLookup.tax)} kr)`
       : mCalc.taxLookup.source;
 
     // KPI 4: Semester
     if (mCalc.isInProgress) {
-      const projDeltaPrefix = mCalc.projectedSemester >= 0 ? '+' : '';
       const projCum = mCalc.cumulativeSemester + mCalc.projectedSemester;
-      els.kpiSemDeltaBadge.textContent = `Tahmini: ${projDeltaPrefix}${fmtKrDec.format(mCalc.projectedSemester)} kr`;
-      els.kpiSemDeltaBadge.className = `badge ${mCalc.projectedSemester >= 0 ? 'badge-green' : 'badge-amber'}`;
-      els.kpiCumSemester.textContent = `${fmtKrDec.format(mCalc.cumulativeSemester)} kr`;
+      els.kpiSemDeltaBadge.textContent = `Tahmini: ${formatSignedKr(mCalc.projectedSemester)} kr`;
+      els.kpiSemDeltaBadge.className = `badge ${roundKr(mCalc.projectedSemester) >= 0 ? 'badge-green' : 'badge-amber'}`;
+      els.kpiCumSemester.textContent = `${formatKr(mCalc.cumulativeSemester)} kr`;
       els.kpiSemCarrySub.textContent = `Ay devam ediyor (${mCalc.workedDays}/${mCalc.plannedDays} gün) · Kesinleşmiş bakiye`;
-      els.kpiSemProjSub.textContent = `Ay sonu tahmini toplam: ${fmtKrDec.format(projCum)} kr`;
+      els.kpiSemProjSub.textContent = `Ay sonu tahmini toplam: ${formatKr(projCum)} kr`;
     } else if (mCalc.isFinalized) {
       const prevCum = mCalc.cumulativeSemester - mCalc.actualSemester;
-      const deltaPrefix = mCalc.actualSemester >= 0 ? '+' : '';
-      els.kpiSemDeltaBadge.textContent = `Bu ay: ${deltaPrefix}${fmtKrDec.format(mCalc.actualSemester)} kr`;
-      els.kpiSemDeltaBadge.className = `badge ${mCalc.actualSemester >= 0 ? 'badge-green' : 'badge-red'}`;
-      els.kpiCumSemester.textContent = `${fmtKrDec.format(mCalc.cumulativeSemester)} kr`;
-      els.kpiSemCarrySub.textContent = `Önceki aydan devir: ${fmtKrDec.format(prevCum)} kr`;
-      els.kpiSemProjSub.textContent = `Ay kesinleşti · Tahmini katkı: ${mCalc.projectedSemester >= 0 ? '+' : ''}${fmtKrDec.format(mCalc.projectedSemester)} kr`;
+      els.kpiSemDeltaBadge.textContent = `Bu ay: ${formatSignedKr(mCalc.actualSemester)} kr`;
+      els.kpiSemDeltaBadge.className = `badge ${roundKr(mCalc.actualSemester) >= 0 ? 'badge-green' : 'badge-red'}`;
+      els.kpiCumSemester.textContent = `${formatKr(mCalc.cumulativeSemester)} kr`;
+      els.kpiSemCarrySub.textContent = `Önceki aydan devir: ${formatKr(prevCum)} kr`;
+      els.kpiSemProjSub.textContent = `Ay kesinleşti · Tahmini katkı: ${formatSignedKr(mCalc.projectedSemester)} kr`;
     } else {
       els.kpiSemDeltaBadge.textContent = 'Bu ay: 0 kr';
       els.kpiSemDeltaBadge.className = 'badge badge-neutral';
-      els.kpiCumSemester.textContent = `${fmtKrDec.format(mCalc.cumulativeSemester)} kr`;
-      els.kpiSemCarrySub.textContent = `Önceki aydan devir: ${fmtKrDec.format(mCalc.cumulativeSemester)} kr`;
+      els.kpiCumSemester.textContent = `${formatKr(mCalc.cumulativeSemester)} kr`;
+      els.kpiSemCarrySub.textContent = `Önceki aydan devir: ${formatKr(mCalc.cumulativeSemester)} kr`;
       els.kpiSemProjSub.textContent = 'Kayıt girildiğinde ay sonu tahmini hesaplanır';
     }
 
@@ -348,15 +470,14 @@
     els.cfgRepairBonus.checked = Boolean(mCalc.repairBonus);
     els.cfgMonthClosed.checked = Boolean(mCalc.isFinalized);
     els.cfgPlannedDays.value = mCalc.plannedDays;
-    els.cfgForeskatt.value = mCalc.foreskatt;
+    els.cfgForeskatt.value = formatKr(mCalc.foreskatt);
     if (mCalc.hasOfficialKasa || mCalc.kasaDiff !== 0) {
-      els.cfgOfficialKasa.value = Math.round(mCalc.actualKasa);
+      els.cfgOfficialKasa.value = formatKr(mCalc.actualKasa);
     } else {
       els.cfgOfficialKasa.value = '';
     }
-    const diffRounded = Math.round(mCalc.kasaDiff);
     if (diffRounded !== 0) {
-      els.cfgDiffHint.textContent = `Fark: ${diffRounded > 0 ? '+' : ''}${fmtKr.format(diffRounded)} kr`;
+      els.cfgDiffHint.textContent = `Fark: ${formatSignedKr(diffRounded)} kr`;
       els.cfgDiffHint.className = `badge ${diffRounded > 0 ? 'badge-green' : 'badge-amber'}`;
     } else {
       els.cfgDiffHint.textContent = 'Fark: 0 kr';
@@ -365,7 +486,7 @@
     els.cfgLockedPct.value = mCalc.lockedPct !== null ? String(mCalc.lockedPct) : '';
     els.cfgManualTaxCheck.checked = mCalc.hasTaxOverride;
     els.cfgTaxOverride.disabled = !mCalc.hasTaxOverride;
-    els.cfgTaxOverride.value = mCalc.tax;
+    els.cfgTaxOverride.value = formatKr(mCalc.tax);
     els.cfgMonthNote.value = mCalc.monthNote || '';
 
     // Table
@@ -401,8 +522,8 @@
             <td class="num">${fmtNum.format(tKm)}</td>
             <td class="num">${fmtNum.format(bKm)}</td>
             <td class="num"><span class="badge ${pctBadge}">${bPct.toFixed(1)}%</span></td>
-            <td class="num"><strong>${fmtKr.format(Number(e.kasa) || 0)}</strong></td>
-            <td class="num">${Number(e.app) ? fmtKr.format(Number(e.app)) : '—'}</td>
+            <td class="num"><strong>${formatKr(e.kasa)}</strong></td>
+            <td class="num">${Number(e.app) ? formatKr(e.app) : '—'}</td>
             <td>${escapeHtml(e.note || '')}</td>
             <td class="actions-col">
               <div class="row-actions">
@@ -422,9 +543,9 @@
           <td class="num">${fmtNum.format(mCalc.sumTrafikKm)}</td>
           <td class="num">${fmtNum.format(mCalc.sumBetaldaKm)}</td>
           <td class="num">${mCalc.avgBetaldaPct.toFixed(1)}%</td>
-          <td class="num">${fmtKr.format(Math.round(mCalc.sumKasa))} kr</td>
-          <td class="num">${mCalc.sumApp ? fmtKr.format(Math.round(mCalc.sumApp)) : '—'}</td>
-          <td colspan="2">Ort. Kasa: ${fmtKr.format(Math.round(mCalc.avgKasa))} kr/gün</td>
+          <td class="num">${formatKr(mCalc.sumKasa)} kr</td>
+          <td class="num">${mCalc.sumApp ? formatKr(mCalc.sumApp) : '—'}</td>
+          <td colspan="2">Ort. Kasa: ${formatKr(mCalc.avgKasa)} kr/gün</td>
         </tr>
       `;
     }
@@ -440,14 +561,14 @@
     const yearData = computed.byYear[activeYear];
     const t = yearData.totals;
 
-    els.annTotalKasa.textContent = `${fmtKr.format(Math.round(t.kasa))} kr`;
-    els.annKdvSub.textContent = `KDV sonrası: ${fmtKrDec.format(t.afterVat)} kr · Hakediş: ${fmtKrDec.format(t.grossPay)} kr`;
+    els.annTotalKasa.textContent = `${formatKr(t.kasa)} kr`;
+    els.annKdvSub.textContent = `KDV sonrası: ${formatKr(t.afterVat)} kr · Hakediş: ${formatKr(t.grossPay)} kr`;
     els.annWorkedDays.textContent = `${t.workedDays} gün`;
-    els.annDailyAvgSub.textContent = `Günlük ortalama: ${fmtKr.format(Math.round(t.avgDailyKasa))} kr (${t.activeMonths} aktif ay)`;
+    els.annDailyAvgSub.textContent = `Günlük ortalama: ${formatKr(t.avgDailyKasa)} kr (${t.activeMonths} aktif ay)`;
     els.annBetaldaPct.textContent = `${t.avgBetaldaPct.toFixed(1)}%`;
-    els.annNetPaySub.textContent = `Toplam Ele Geçen: ${fmtKr.format(Math.round(t.netPay))} kr`;
-    els.annEndSemester.textContent = `${fmtKrDec.format(yearData.endCarry)} kr`;
-    els.annCarrySub.textContent = `${activeYear - 1} devri: ${fmtKrDec.format(yearData.startCarry)} kr (${t.semesterDelta >= 0 ? '+' : ''}${fmtKrDec.format(t.semesterDelta)} kr bu yıl)`;
+    els.annNetPaySub.textContent = `Toplam Ele Geçen: ${formatKr(t.netPay)} kr`;
+    els.annEndSemester.textContent = `${formatKr(yearData.endCarry)} kr`;
+    els.annCarrySub.textContent = `${activeYear - 1} devri: ${formatKr(yearData.startCarry)} kr (${formatSignedKr(t.semesterDelta)} kr bu yıl)`;
 
     els.annualTableTitle.textContent = `${activeYear} Yıllık Özet & Semester Raporu`;
 
@@ -455,31 +576,32 @@
       <tr>
         <td><strong>${activeYear - 1} Yılından Devir</strong></td>
         <td colspan="11" class="muted">Önceki yıldan aktarılan bakiye</td>
-        <td class="num"><strong>${fmtKrDec.format(yearData.startCarry)} kr</strong></td>
+        <td class="num"><strong>${formatKr(yearData.startCarry)} kr</strong></td>
       </tr>
     ` + yearData.months.map(m => {
       const active = m.workedDays > 0 || m.kasaDiff !== 0;
       const semText = m.isFinalized
-        ? `${m.actualSemester >= 0 ? '+' : ''}${fmtKrDec.format(m.actualSemester)}`
-        : (m.isInProgress ? `Tahmini: ${m.projectedSemester >= 0 ? '+' : ''}${fmtKrDec.format(m.projectedSemester)}` : '—');
+        ? formatSignedKr(m.actualSemester)
+        : (m.isInProgress ? `Tahmini: ${formatSignedKr(m.projectedSemester)}` : '—');
       const semClass = m.isFinalized
-        ? (m.actualSemester >= 0 ? 'pos' : 'neg')
+        ? (roundKr(m.actualSemester) >= 0 ? 'pos' : 'neg')
         : 'muted';
+      const diffR = roundKr(m.kasaDiff);
       return `
         <tr class="${active ? '' : 'muted'}">
           <td><strong>${escapeHtml(m.nameTr)}</strong>${m.repairBonus ? ' 🔧' : ''}</td>
           <td class="num">${m.workedDays || '—'}</td>
-          <td class="num">${active ? fmtKr.format(Math.round(m.sumKasa)) : '—'}</td>
-          <td class="num">${m.kasaDiff ? (m.kasaDiff > 0 ? '+' : '') + fmtKr.format(m.kasaDiff) : '—'}</td>
-          <td class="num">${active ? fmtKr.format(Math.round(m.actualKasa)) : '—'}</td>
-          <td class="num">${active ? fmtKrDec.format(m.actualAfterVat) : '—'}</td>
+          <td class="num">${active ? formatKr(m.sumKasa) : '—'}</td>
+          <td class="num">${diffR ? formatSignedKr(diffR) : '—'}</td>
+          <td class="num">${active ? formatKr(m.actualKasa) : '—'}</td>
+          <td class="num">${active ? formatKr(m.actualAfterVat) : '—'}</td>
           <td class="num">${active ? '%' + m.actualPctInfo.final : '—'}</td>
-          <td class="num">${active ? fmtKrDec.format(m.actualGrossPay) : '—'}</td>
-          <td class="num">${m.isFinalized ? fmtKr.format(m.foreskatt) : '—'}</td>
-          <td class="num">${m.isFinalized ? fmtKr.format(m.tax) : '—'}</td>
-          <td class="num">${m.isFinalized ? fmtKr.format(Math.round(m.netPay)) : '—'}</td>
+          <td class="num">${active ? formatKr(m.actualGrossPay) : '—'}</td>
+          <td class="num">${m.isFinalized ? formatKr(m.foreskatt) : '—'}</td>
+          <td class="num">${m.isFinalized ? formatKr(m.tax) : '—'}</td>
+          <td class="num">${m.isFinalized ? formatKr(m.netPay) : '—'}</td>
           <td class="num ${semClass}">${semText}</td>
-          <td class="num"><strong>${fmtKrDec.format(m.cumulativeSemester)}</strong></td>
+          <td class="num"><strong>${formatKr(m.cumulativeSemester)}</strong></td>
         </tr>
       `;
     }).join('');
@@ -489,15 +611,15 @@
         <td>${activeYear} TOPLAM</td>
         <td class="num">${t.workedDays}</td>
         <td class="num" colspan="2"></td>
-        <td class="num">${fmtKr.format(Math.round(t.kasa))} kr</td>
-        <td class="num">${fmtKrDec.format(t.afterVat)}</td>
+        <td class="num">${formatKr(t.kasa)} kr</td>
+        <td class="num">${formatKr(t.afterVat)}</td>
         <td class="num">—</td>
-        <td class="num">${fmtKrDec.format(t.grossPay)}</td>
-        <td class="num">${fmtKr.format(t.foreskatt)}</td>
-        <td class="num">${fmtKr.format(t.tax)}</td>
-        <td class="num">${fmtKr.format(Math.round(t.netPay))}</td>
-        <td class="num ${t.semesterDelta >= 0 ? 'pos' : 'neg'}">${t.semesterDelta >= 0 ? '+' : ''}${fmtKrDec.format(t.semesterDelta)}</td>
-        <td class="num">${fmtKrDec.format(yearData.endCarry)} kr</td>
+        <td class="num">${formatKr(t.grossPay)}</td>
+        <td class="num">${formatKr(t.foreskatt)}</td>
+        <td class="num">${formatKr(t.tax)}</td>
+        <td class="num">${formatKr(t.netPay)}</td>
+        <td class="num ${roundKr(t.semesterDelta) >= 0 ? 'pos' : 'neg'}">${formatSignedKr(t.semesterDelta)}</td>
+        <td class="num">${formatKr(yearData.endCarry)} kr</td>
       </tr>
     `;
 
@@ -532,7 +654,7 @@
       return `
         <g>
           <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, bh).toFixed(1)}" rx="4" fill="${val > 0 ? color : '#1e293b'}">
-            <title>${m.nameTr}: ${fmtKr.format(Math.round(val))} kr</title>
+            <title>${m.nameTr}: ${formatKr(val)} kr</title>
           </rect>
           <text x="${(x + barW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#94a3b8" font-size="10">${shortName}</text>
         </g>
@@ -574,7 +696,7 @@
         ${points.map(p => `
           <g>
             <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="${p.v >= 0 ? '#38bdf8' : '#ef4444'}">
-              <title>${p.label}: ${fmtKrDec.format(p.v)} kr</title>
+              <title>${p.label}: ${formatKr(p.v)} kr</title>
             </circle>
             <text x="${p.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#94a3b8" font-size="9">${p.label}</text>
           </g>
@@ -584,10 +706,10 @@
   }
 
   function renderSettingsView() {
-    els.setCarry2025.value = state.carryOver2025 ?? 20582;
+    els.setCarry2025.value = formatKr(state.carryOver2025 ?? 20582);
     els.setDefaultDays.value = state.settings.defaultPlannedDays ?? 25;
-    els.setDefaultForeskatt.value = state.settings.defaultForeskatt ?? 40000;
-    els.setTargetKasa.value = state.settings.targetKasa ?? 120000;
+    els.setDefaultForeskatt.value = formatKr(state.settings.defaultForeskatt ?? 40000);
+    els.setTargetKasa.value = formatKr(state.settings.targetKasa ?? 120000);
 
     const m2026 = window.Skattetabell.getYearMeta(2026);
     const m2027 = window.Skattetabell.getYearMeta(2027);
@@ -692,28 +814,28 @@
     m.repairBonus = els.cfgRepairBonus.checked;
     m.monthClosed = els.cfgMonthClosed.checked;
     m.plannedDays = Math.max(1, Number(els.cfgPlannedDays.value) || 25);
-    m.foreskatt = Math.max(0, Number(els.cfgForeskatt.value) || 0);
-    const rawOfficial = els.cfgOfficialKasa.value.trim();
-    if (rawOfficial !== '' && Number.isFinite(Number(rawOfficial))) {
-      m.officialKasa = Number(rawOfficial);
+    m.foreskatt = Math.max(0, parseMoneyInput(els.cfgForeskatt.value) ?? 0);
+    const parsedOfficial = parseMoneyInput(els.cfgOfficialKasa.value);
+    if (parsedOfficial !== null) {
+      m.officialKasa = Math.max(0, parsedOfficial);
       m.kasaDiff = 0;
     } else {
       m.officialKasa = null;
       m.kasaDiff = 0;
     }
     m.lockedPct = els.cfgLockedPct.value ? Number(els.cfgLockedPct.value) : null;
-    m.taxOverride = els.cfgManualTaxCheck.checked ? (Number(els.cfgTaxOverride.value) || 0) : null;
+    m.taxOverride = els.cfgManualTaxCheck.checked ? Math.max(0, parseMoneyInput(els.cfgTaxOverride.value) ?? 0) : null;
     m.monthNote = els.cfgMonthNote.value || '';
     saveState(state);
     renderAll();
   }
 
-  [els.cfgRepairBonus, els.cfgMonthClosed, els.cfgPlannedDays, els.cfgForeskatt, els.cfgOfficialKasa, els.cfgLockedPct, els.cfgManualTaxCheck, els.cfgTaxOverride, els.cfgMonthNote]
+  [els.cfgRepairBonus, els.cfgMonthClosed, els.cfgPlannedDays, els.cfgLockedPct, els.cfgManualTaxCheck, els.cfgMonthNote]
     .forEach(el => el.addEventListener('change', saveMonthConfig));
 
   document.querySelectorAll('.preset-btn[data-foreskatt]').forEach(btn => {
     btn.addEventListener('click', () => {
-      els.cfgForeskatt.value = btn.dataset.foreskatt;
+      els.cfgForeskatt.value = formatKr(btn.dataset.foreskatt);
       saveMonthConfig();
     });
   });
@@ -738,6 +860,14 @@
       return;
     }
 
+    const kasaVal = parseMoneyInput(els.inKasa.value);
+    if (kasaVal === null || kasaVal < 0) {
+      showToast('Geçerli bir kasa tutarı girin.');
+      els.inKasa.focus();
+      return;
+    }
+    const appVal = parseMoneyInput(els.inApp.value) ?? 0;
+
     const payload = {
       id: els.editEntryId.value || `${window.TaxiCalc.monthKey(activeYear, activeMonth)}-${Date.now()}`,
       day,
@@ -745,8 +875,8 @@
       slutTid: els.inSlut.value || '',
       trafikKm: Number(els.inTrafikKm.value) || 0,
       betaldaKm: Number(els.inBetaldaKm.value) || 0,
-      kasa: Number(els.inKasa.value) || 0,
-      app: Number(els.inApp.value) || 0,
+      kasa: kasaVal,
+      app: appVal,
       note: els.inNote.value.trim()
     };
 
@@ -780,8 +910,8 @@
       els.inSlut.value = item.slutTid || '';
       els.inTrafikKm.value = item.trafikKm || '';
       els.inBetaldaKm.value = item.betaldaKm || '';
-      els.inKasa.value = item.kasa || '';
-      els.inApp.value = item.app || '';
+      els.inKasa.value = item.kasa ? formatKr(item.kasa) : '';
+      els.inApp.value = item.app ? formatKr(item.app) : '';
       els.inNote.value = item.note || '';
       els.entryFormTitle.textContent = `${item.day}. Gün Kaydını Düzenle`;
       els.saveEntryBtn.textContent = 'Güncelle';
@@ -818,10 +948,10 @@
 
   // Settings Save
   els.saveSettingsBtn.addEventListener('click', () => {
-    state.carryOver2025 = Number(els.setCarry2025.value) || 0;
+    state.carryOver2025 = parseMoneyInput(els.setCarry2025.value, true) ?? 0;
     state.settings.defaultPlannedDays = Math.max(1, Number(els.setDefaultDays.value) || 25);
-    state.settings.defaultForeskatt = Math.max(0, Number(els.setDefaultForeskatt.value) || 40000);
-    state.settings.targetKasa = Math.max(1000, Number(els.setTargetKasa.value) || 120000);
+    state.settings.defaultForeskatt = Math.max(0, parseMoneyInput(els.setDefaultForeskatt.value) ?? 40000);
+    state.settings.targetKasa = Math.max(1000, parseMoneyInput(els.setTargetKasa.value) ?? 120000);
     saveState(state);
     renderAll();
     showToast('Genel ayarlar kaydedildi.');
@@ -1039,6 +1169,7 @@
   }
 
   // Initial render
+  bindMoneyInputs();
   renderAll();
   pullOnStartup();
 })();

@@ -1,16 +1,16 @@
-const CACHE_NAME = 'rullstolstaxi-kasa-v7';
+const CACHE_NAME = 'rullstolstaxi-kasa-v8';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icons/icon.svg',
-  './src/styles.css?v=7',
-  './src/seedDefault.js?v=7',
-  './src/skattetabell.js?v=7',
-  './src/calc.js?v=7',
-  './src/xlsxExport.js?v=7',
-  './src/gistSync.js?v=7',
-  './src/app.js?v=7'
+  './src/styles.css?v=8',
+  './src/seedDefault.js?v=8',
+  './src/skattetabell.js?v=8',
+  './src/calc.js?v=8',
+  './src/xlsxExport.js?v=8',
+  './src/gistSync.js?v=8',
+  './src/app.js?v=8'
 ];
 
 self.addEventListener('install', event => {

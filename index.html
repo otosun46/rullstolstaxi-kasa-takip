@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="src/styles.css?v=7" />
+  <link rel="stylesheet" href="src/styles.css?v=8" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -64,12 +64,12 @@
             <div class="radar-wrap">
               <div class="radar-bar-bg">
                 <div id="radarFill" class="radar-bar-fill" style="width:0%"></div>
-                <div class="radar-mark" style="left:83.3%" title="100.000 kr (%35)"></div>
-                <div class="radar-mark" style="left:91.6%" title="110.000 kr (%36)"></div>
+                <div class="radar-mark" style="left:83.3%" title="100 000 kr (%35)"></div>
+                <div class="radar-mark" style="left:91.6%" title="110 000 kr (%36)"></div>
               </div>
               <div class="radar-legend">
                 <span id="radarProjectedText">Tahmin: 0 kr</span>
-                <span id="radarNeededText">Hedef: 120.000 kr</span>
+                <span id="radarNeededText">Hedef: 120 000 kr</span>
               </div>
             </div>
           </article>
@@ -90,7 +90,7 @@
               <span id="kpiTaxBadge" class="badge badge-info">Otomatik</span>
             </div>
             <div class="kpi-value" id="kpiNetPay">0 kr</div>
-            <div class="kpi-sub" id="kpiForeskattSub">Föreskatt: 40.000 kr · Vergi: 8.402 kr</div>
+            <div class="kpi-sub" id="kpiForeskattSub">Föreskatt: 40 000 kr · Vergi: 8 402 kr</div>
             <div class="kpi-foot" id="kpiTaxSourceSub">Skattetabell 33:1</div>
           </article>
 
@@ -135,14 +135,14 @@
                   <button type="button" class="preset-btn" data-foreskatt="40000">40k</button>
                 </span>
               </label>
-              <input type="number" id="cfgForeskatt" min="0" step="100" />
+              <input type="text" id="cfgForeskatt" inputmode="numeric" autocomplete="off" data-money-input="1" />
             </div>
             <div class="field">
               <label for="cfgOfficialKasa">
                 Samtrans Kasa (kr)
                 <span id="cfgDiffHint" class="badge badge-neutral" style="font-size:0.68rem;">Fark: 0 kr</span>
               </label>
-              <input type="number" id="cfgOfficialKasa" min="0" step="1" placeholder="Ay sonu firmadan gelen kasa" title="Samtrans'tan gelen resmi aylık kasa tutarını girin; taksimetre toplamıyla fark otomatik hesaplanır" />
+              <input type="text" id="cfgOfficialKasa" inputmode="numeric" autocomplete="off" data-money-input="1" placeholder="Ay sonu firmadan gelen kasa" title="Samtrans'tan gelen resmi aylık kasa tutarını girin; taksimetre toplamıyla fark otomatik hesaplanır" />
             </div>
             <div class="field">
               <label for="cfgLockedPct">Prosent Modu</label>
@@ -163,7 +163,7 @@
                   <span>Elle</span>
                 </label>
               </label>
-              <input type="number" id="cfgTaxOverride" min="0" step="1" />
+              <input type="text" id="cfgTaxOverride" inputmode="numeric" autocomplete="off" data-money-input="1" />
             </div>
             <div class="field field-wide">
               <label for="cfgMonthNote">Ay Notu</label>
@@ -206,11 +206,11 @@
             </div>
             <div class="field">
               <label for="inKasa">Kasa (kr)</label>
-              <input type="number" id="inKasa" min="0" step="1" required placeholder="0" />
+              <input type="text" id="inKasa" inputmode="numeric" autocomplete="off" data-money-input="1" required placeholder="0" />
             </div>
             <div class="field">
               <label for="inApp">App / Görev</label>
-              <input type="number" id="inApp" min="0" step="1" placeholder="0" />
+              <input type="text" id="inApp" inputmode="numeric" autocomplete="off" data-money-input="1" placeholder="0" />
             </div>
             <div class="field field-note">
               <label for="inNote">
@@ -290,7 +290,7 @@
         <div class="charts-grid">
           <section class="card">
             <div class="card-title-row">
-              <h2>Aylık Kasa &amp; 120.000 kr Hedefi</h2>
+              <h2>Aylık Kasa &amp; 120 000 kr Hedefi</h2>
               <span class="chart-legend">Yeşil: ≥120k (%37) · Mavi: 110–119k (%36) · Turuncu: &lt;110k</span>
             </div>
             <div id="kasaChartContainer" class="svg-chart"></div>
@@ -342,7 +342,7 @@
           <section class="card">
             <h2>Skattetabell 33, Kolumn 1 (Otomatik Vergi)</h2>
             <p class="muted">
-              2026 yılı temel maaş aralıkları (<code>38.500 kr → 8.039 kr</code>, <code>40.000 kr → 8.402 kr</code>, <code>60.000 kr → 15.995 kr</code>) yerleşik olarak doğrulanmıştır.
+              2026 yılı temel maaş aralıkları (<code>38 500 kr → 8 039 kr</code>, <code>40 000 kr → 8 402 kr</code>, <code>60 000 kr → 15 995 kr</code>) yerleşik olarak doğrulanmıştır.
               İnternete bağlıyken Skatteverket Açık Veri API'sinden (EntryScape) tam resmi tabloyu indirebilirsiniz. 2027 tabloları Skatteverket tarafından Aralık ortasında yayınlanır.
             </p>
             <div class="tax-sync-list" id="taxSyncStatus"></div>
@@ -358,7 +358,7 @@
             <div class="config-grid">
               <div class="field">
                 <label for="setCarry2025">2025 Yılından Devir Semester (kr)</label>
-                <input type="number" id="setCarry2025" step="1" />
+                <input type="text" id="setCarry2025" inputmode="numeric" autocomplete="off" data-money-input="1" data-allow-negative="1" />
               </div>
               <div class="field">
                 <label for="setDefaultDays">Varsayılan Planlanan Gün</label>
@@ -366,11 +366,11 @@
               </div>
               <div class="field">
                 <label for="setDefaultForeskatt">Varsayılan Föreskatt (kr)</label>
-                <input type="number" id="setDefaultForeskatt" step="100" />
+                <input type="text" id="setDefaultForeskatt" inputmode="numeric" autocomplete="off" data-money-input="1" />
               </div>
               <div class="field">
                 <label for="setTargetKasa">Aylık Kasa Hedefi (%37 sınırı)</label>
-                <input type="number" id="setTargetKasa" step="1000" />
+                <input type="text" id="setTargetKasa" inputmode="numeric" autocomplete="off" data-money-input="1" />
               </div>
             </div>
             <div class="btn-row">
@@ -436,12 +436,12 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="src/seedDefault.js?v=7"></script>
-  <script src="src/data2026.js?v=7"></script>
-  <script src="src/skattetabell.js?v=7"></script>
-  <script src="src/calc.js?v=7"></script>
-  <script src="src/xlsxExport.js?v=7"></script>
-  <script src="src/gistSync.js?v=7"></script>
-  <script src="src/app.js?v=7"></script>
+  <script src="src/seedDefault.js?v=8"></script>
+  <script src="src/data2026.js?v=8"></script>
+  <script src="src/skattetabell.js?v=8"></script>
+  <script src="src/calc.js?v=8"></script>
+  <script src="src/xlsxExport.js?v=8"></script>
+  <script src="src/gistSync.js?v=8"></script>
+  <script src="src/app.js?v=8"></script>
 </body>
 </html>
