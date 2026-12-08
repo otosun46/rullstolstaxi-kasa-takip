@@ -11,12 +11,21 @@
   const DEFAULT_CFG = {
     mode: 'auto', // 'auto' | 'gemini' | 'local'
     apiKey: '',
-    model: 'gemini-2.5-flash'
+    model: 'gemini-3.5-flash-lite'
   };
+
+  const RETIRED_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']);
+  const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.6-flash'];
 
   let tesseractScriptPromise = null;
   let tesseractWorkerPromise = null;
   let activeProgressCb = null;
+
+  function normalizeModel(m) {
+    const clean = String(m || '').trim();
+    if (!clean || RETIRED_MODELS.has(clean)) return DEFAULT_CFG.model;
+    return clean;
+  }
 
   function loadConfig() {
     try {
@@ -26,7 +35,7 @@
         return {
           mode: ['auto', 'gemini', 'local'].includes(parsed.mode) ? parsed.mode : 'auto',
           apiKey: String(parsed.apiKey || '').trim(),
-          model: String(parsed.model || DEFAULT_CFG.model).trim() || DEFAULT_CFG.model
+          model: normalizeModel(parsed.model)
         };
       }
     } catch {
@@ -39,7 +48,7 @@
     const clean = {
       mode: ['auto', 'gemini', 'local'].includes(cfg.mode) ? cfg.mode : 'auto',
       apiKey: String(cfg.apiKey || '').trim(),
-      model: String(cfg.model || DEFAULT_CFG.model).trim() || DEFAULT_CFG.model
+      model: normalizeModel(cfg.model)
     };
     localStorage.setItem(OCR_CFG_KEY, JSON.stringify(clean));
     return clean;
@@ -300,6 +309,48 @@
     );
   }
 
+  async function callGeminiWithFallback(apiKey, preferredModel, payload, onModelTry) {
+    const candidates = [normalizeModel(preferredModel), ...FALLBACK_MODELS.filter(m => m !== normalizeModel(preferredModel))];
+    let lastErr = null;
+
+    for (const mdl of candidates) {
+      onModelTry && onModelTry(mdl);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (resp.ok) {
+        const data = await resp.json();
+        return { data, model: mdl };
+      }
+
+      let detail = '';
+      try {
+        const errJson = await resp.json();
+        detail = errJson?.error?.message || '';
+      } catch {
+        // ignore
+      }
+
+      if (resp.status === 404) {
+        lastErr = new Error(`Model bulunamadı (${mdl}): ${detail || '404'}`);
+        continue;
+      }
+      if (resp.status === 400 || resp.status === 403) {
+        throw new Error(`Gemini API anahtarı geçersiz veya yetkisiz (${resp.status})${detail ? ': ' + detail : ''}`);
+      }
+      if (resp.status === 429) {
+        throw new Error('Gemini API hız/kota sınırına ulaşıldı (429).');
+      }
+      throw new Error(`Gemini API hatası (${resp.status})${detail ? ': ' + detail : ''}`);
+    }
+
+    throw lastErr || new Error('Uygun Gemini modeli bulunamadı.');
+  }
+
   /**
    * Google Gemini Vision API ile fiş okuma
    */
@@ -311,7 +362,6 @@
     onProgress && onProgress('Fotoğraf hazırlanıyor...');
     const img = await prepareImage(file, { maxDim: 1600, enhanceForOcr: false, quality: 0.86 });
 
-    onProgress && onProgress(`Gemini AI (${cfg.model}) fişi okuyor...`);
     const prompt = [
       'Bu fotoğraf İsveç taksi günlük vardiya raporudur (Megtax Körpassrapport).',
       'Yalnızca GÜNLÜK vardiya değerlerini çıkar. "ACKUMULERADE TOTALER" (kümülatif toplam sayaçlar) bölümünü KESİNLİKLE YOKSAY.',
@@ -331,49 +381,31 @@
       '}'
     ].join('\n');
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inline_data: {
-                  mime_type: img.mimeType,
-                  data: img.base64
-                }
+    const payload = {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: prompt },
+            {
+              inline_data: {
+                mime_type: img.mimeType,
+                data: img.base64
               }
-            ]
-          }
-        ],
-        generationConfig: {
-          temperature: 0,
-          responseMimeType: 'application/json'
+            }
+          ]
         }
-      })
+      ],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: 'application/json'
+      }
+    };
+
+    const { data } = await callGeminiWithFallback(cfg.apiKey, cfg.model, payload, mdl => {
+      onProgress && onProgress(`Gemini AI (${mdl}) fişi okuyor...`);
     });
 
-    if (!resp.ok) {
-      let detail = '';
-      try {
-        const errJson = await resp.json();
-        detail = errJson?.error?.message || '';
-      } catch {
-        // ignore
-      }
-      if (resp.status === 400 || resp.status === 403) {
-        throw new Error(`Gemini API anahtarı geçersiz veya yetkisiz (${resp.status})${detail ? ': ' + detail : ''}`);
-      }
-      if (resp.status === 429) {
-        throw new Error('Gemini API hız/kota sınırına ulaşıldı (429).');
-      }
-      throw new Error(`Gemini API hatası (${resp.status})${detail ? ': ' + detail : ''}`);
-    }
-
-    const data = await resp.json();
     const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n').trim() || '';
     if (!rawText) {
       throw new Error('Gemini boş yanıt döndürdü.');
@@ -497,29 +529,13 @@
    */
   async function testGeminiKey(apiKey, model) {
     const key = String(apiKey || '').trim();
-    const mdl = String(model || DEFAULT_CFG.model).trim() || DEFAULT_CFG.model;
     if (!key) throw new Error('Lütfen önce bir Gemini API anahtarı girin.');
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(key)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: 'Sadece OK yaz.' }] }],
-        generationConfig: { maxOutputTokens: 8, temperature: 0 }
-      })
+    const res = await callGeminiWithFallback(key, model, {
+      contents: [{ role: 'user', parts: [{ text: 'Sadece OK yaz.' }] }],
+      generationConfig: { maxOutputTokens: 8, temperature: 0 }
     });
-    if (!resp.ok) {
-      let detail = '';
-      try {
-        const j = await resp.json();
-        detail = j?.error?.message || '';
-      } catch {
-        // ignore
-      }
-      throw new Error(`Bağlantı başarısız (${resp.status})${detail ? ': ' + detail : ''}`);
-    }
-    return { ok: true, model: mdl };
+    return { ok: true, model: res.model };
   }
 
   global.ReceiptOcr = {
