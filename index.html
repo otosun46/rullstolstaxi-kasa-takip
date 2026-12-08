@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="src/styles.css?v=8" />
+  <link rel="stylesheet" href="src/styles.css?v=9" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -175,11 +175,37 @@
         <!-- Daily Entry Form -->
         <section class="card entry-form-card">
           <div class="card-title-row">
-            <h2 id="entryFormTitle">Günlük Taksimetre Raporu Ekle</h2>
+            <div class="entry-title-group">
+              <h2 id="entryFormTitle">Günlük Taksimetre Raporu Ekle</h2>
+              <div class="ocr-trigger-group">
+                <label class="btn btn-secondary btn-sm file-label" title="Telefon kamerasıyla günlük Körpassrapport fişini çekip otomatik doldur">
+                  📷 Fiş Çek
+                  <input type="file" id="receiptCameraInput" accept="image/*" capture="environment" hidden />
+                </label>
+                <label class="btn btn-ghost btn-sm file-label" title="Galeriden veya bilgisayardan fiş fotoğrafı seçip otomatik doldur">
+                  🖼️ Fotoğraf Seç
+                  <input type="file" id="receiptFileInput" accept="image/*" hidden />
+                </label>
+                <button type="button" id="ocrModePill" class="badge badge-info ocr-mode-pill" title="Fiş tarama (OCR) motorunu değiştirmek için tıklayın">🔍 Yerel OCR</button>
+              </div>
+            </div>
             <div class="live-entry-preview" id="liveEntryPreview">
               <span>Süre: <strong>—</strong></span>
               <span>Betalda %: <strong>0.0%</strong></span>
             </div>
+          </div>
+
+          <div id="ocrStatusBar" class="ocr-status-bar hidden">
+            <img id="ocrThumb" class="ocr-thumb hidden" alt="Taranan fiş önizleme" />
+            <div class="ocr-status-body">
+              <div id="ocrStatusText" class="ocr-status-text"></div>
+              <div id="ocrStatusMeta" class="ocr-status-meta"></div>
+              <details id="ocrRawDetails" class="ocr-raw-details hidden">
+                <summary>Okunan ham veriyi gör</summary>
+                <pre id="ocrRawText"></pre>
+              </details>
+            </div>
+            <button type="button" id="ocrCloseBtn" class="icon-btn" title="Kapat">✕</button>
           </div>
 
           <form id="entryForm" class="entry-form-grid">
@@ -411,6 +437,46 @@
           </section>
 
           <section class="card">
+            <h2>📷 Fiş Tarama (Hibrit OCR)</h2>
+            <p class="muted">
+              Günlük <strong>Körpassrapport</strong> fişinizi kamerayla çekip formu otomatik doldurabilirsiniz.
+              <strong>Hibrit</strong> modda Gemini API anahtarı giriliyse yapay zeka ile en yüksek doğrulukta, anahtar yoksa (veya çevrimdışıysa) cihaz içi ücretsiz <code>Tesseract.js</code> OCR ile okur.
+              Ücretsiz anahtar için: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="inline-link">Google AI Studio</a> (yalnızca bu cihazda saklanır).
+            </p>
+            <div class="config-grid">
+              <div class="field">
+                <label for="ocrMode">Tarama Motoru</label>
+                <select id="ocrMode">
+                  <option value="auto">Hibrit (Önce Gemini AI, yoksa Yerel OCR)</option>
+                  <option value="gemini">Sadece Gemini Vision AI</option>
+                  <option value="local">Sadece Yerel OCR (Anahtarsız)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="ocrGeminiModel">Gemini Modeli</label>
+                <select id="ocrGeminiModel">
+                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Önerilen)</option>
+                  <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (Yüksek Kota)</option>
+                  <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+                </select>
+              </div>
+              <div class="field field-wide">
+                <label for="ocrGeminiKey">
+                  Gemini API Anahtarı (İsteğe bağlı)
+                  <button type="button" id="toggleOcrKeyVisBtn" class="preset-btn">Göster</button>
+                </label>
+                <input type="password" id="ocrGeminiKey" placeholder="AIzaSy..." autocomplete="off" />
+              </div>
+            </div>
+            <div class="btn-row">
+              <button id="ocrSaveBtn" class="btn btn-primary">OCR Ayarlarını Kaydet</button>
+              <button id="ocrTestBtn" class="btn btn-secondary">Gemini Bağlantısını Test Et</button>
+              <button id="ocrClearBtn" class="btn btn-ghost">Anahtarı Temizle</button>
+            </div>
+            <p id="ocrSettingsMsg" class="status-msg"></p>
+          </section>
+
+          <section class="card">
             <h2>Yedekleme, Excel &amp; Veri Yönetimi</h2>
             <p class="muted">
               Verileriniz tarayıcınızın yerel belleğinde (<code>localStorage</code>) saklanır. Farklı bir cihaza (telefon/yeni PC) geçerken JSON yedeği alabilir veya yıl sonunda Excel olarak arşivleyebilirsiniz.
@@ -436,12 +502,13 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="src/seedDefault.js?v=8"></script>
-  <script src="src/data2026.js?v=8"></script>
-  <script src="src/skattetabell.js?v=8"></script>
-  <script src="src/calc.js?v=8"></script>
-  <script src="src/xlsxExport.js?v=8"></script>
-  <script src="src/gistSync.js?v=8"></script>
-  <script src="src/app.js?v=8"></script>
+  <script src="src/seedDefault.js?v=9"></script>
+  <script src="src/data2026.js?v=9"></script>
+  <script src="src/skattetabell.js?v=9"></script>
+  <script src="src/calc.js?v=9"></script>
+  <script src="src/xlsxExport.js?v=9"></script>
+  <script src="src/gistSync.js?v=9"></script>
+  <script src="src/receiptOcr.js?v=9"></script>
+  <script src="src/app.js?v=9"></script>
 </body>
 </html>

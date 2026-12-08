@@ -262,6 +262,16 @@
     // Entry Form
     entryFormTitle: document.getElementById('entryFormTitle'),
     liveEntryPreview: document.getElementById('liveEntryPreview'),
+    receiptCameraInput: document.getElementById('receiptCameraInput'),
+    receiptFileInput: document.getElementById('receiptFileInput'),
+    ocrModePill: document.getElementById('ocrModePill'),
+    ocrStatusBar: document.getElementById('ocrStatusBar'),
+    ocrThumb: document.getElementById('ocrThumb'),
+    ocrStatusText: document.getElementById('ocrStatusText'),
+    ocrStatusMeta: document.getElementById('ocrStatusMeta'),
+    ocrRawDetails: document.getElementById('ocrRawDetails'),
+    ocrRawText: document.getElementById('ocrRawText'),
+    ocrCloseBtn: document.getElementById('ocrCloseBtn'),
     entryForm: document.getElementById('entryForm'),
     editEntryId: document.getElementById('editEntryId'),
     inDay: document.getElementById('inDay'),
@@ -324,6 +334,14 @@
     gistPushBtn: document.getElementById('gistPushBtn'),
     gistClearBtn: document.getElementById('gistClearBtn'),
     gistSyncMsg: document.getElementById('gistSyncMsg'),
+    ocrMode: document.getElementById('ocrMode'),
+    ocrGeminiModel: document.getElementById('ocrGeminiModel'),
+    ocrGeminiKey: document.getElementById('ocrGeminiKey'),
+    toggleOcrKeyVisBtn: document.getElementById('toggleOcrKeyVisBtn'),
+    ocrSaveBtn: document.getElementById('ocrSaveBtn'),
+    ocrTestBtn: document.getElementById('ocrTestBtn'),
+    ocrClearBtn: document.getElementById('ocrClearBtn'),
+    ocrSettingsMsg: document.getElementById('ocrSettingsMsg'),
     toast: document.getElementById('toast')
   };
 
@@ -742,6 +760,39 @@
         updateSyncBadge('', '☁️ Bağlı Değil');
       }
     }
+
+    if (window.ReceiptOcr && els.ocrMode) {
+      const ocfg = window.ReceiptOcr.loadConfig();
+      if (document.activeElement !== els.ocrMode) els.ocrMode.value = ocfg.mode;
+      if (document.activeElement !== els.ocrGeminiModel) els.ocrGeminiModel.value = ocfg.model;
+      if (document.activeElement !== els.ocrGeminiKey) els.ocrGeminiKey.value = ocfg.apiKey;
+      updateOcrModePill(ocfg);
+    }
+  }
+
+  function updateOcrModePill(ocfg) {
+    if (!els.ocrModePill) return;
+    const cfg = ocfg || (window.ReceiptOcr ? window.ReceiptOcr.loadConfig() : { mode: 'local', apiKey: '' });
+    if (cfg.mode === 'gemini') {
+      if (cfg.apiKey) {
+        els.ocrModePill.textContent = '🤖 Gemini AI';
+        els.ocrModePill.className = 'badge badge-green ocr-mode-pill';
+      } else {
+        els.ocrModePill.textContent = '⚠️ AI Anahtarı Yok';
+        els.ocrModePill.className = 'badge badge-amber ocr-mode-pill';
+      }
+    } else if (cfg.mode === 'local') {
+      els.ocrModePill.textContent = '🔍 Yerel OCR';
+      els.ocrModePill.className = 'badge badge-info ocr-mode-pill';
+    } else {
+      if (cfg.apiKey) {
+        els.ocrModePill.textContent = '🤖 Hibrit (AI)';
+        els.ocrModePill.className = 'badge badge-green ocr-mode-pill';
+      } else {
+        els.ocrModePill.textContent = '🔍 Hibrit (Yerel)';
+        els.ocrModePill.className = 'badge badge-info ocr-mode-pill';
+      }
+    }
   }
 
   function renderAll() {
@@ -775,6 +826,7 @@
     els.inKasa.value = '';
     els.inApp.value = '';
     els.inNote.value = '';
+    if (els.ocrStatusBar) els.ocrStatusBar.classList.add('hidden');
     updateLiveEntryPreview();
   }
 
@@ -1138,6 +1190,199 @@
     updateSyncBadge('', '☁️ Bağlı Değil');
     renderSettingsView();
   });
+
+  // Receipt OCR Controls & Scanning Flow
+  function flashOcrFilled(inputs) {
+    inputs.forEach(el => {
+      if (!el) return;
+      el.classList.remove('ocr-filled');
+      void el.offsetWidth;
+      el.classList.add('ocr-filled');
+    });
+  }
+
+  async function handleReceiptFile(file) {
+    if (!file || !window.ReceiptOcr) return;
+    els.ocrStatusBar.classList.remove('hidden', 'ocr-error', 'ocr-success');
+    els.ocrStatusBar.classList.add('ocr-loading');
+    els.ocrThumb.classList.add('hidden');
+    els.ocrRawDetails.classList.add('hidden');
+    els.ocrStatusText.textContent = 'Fiş hazırlanıyor...';
+    els.ocrStatusMeta.textContent = 'Fotoğraf işleniyor, lütfen bekleyin.';
+
+    try {
+      const res = await window.ReceiptOcr.scanReceipt(file, msg => {
+        els.ocrStatusText.textContent = msg;
+      });
+
+      if (res.previewDataUrl) {
+        els.ocrThumb.src = res.previewDataUrl;
+        els.ocrThumb.classList.remove('hidden');
+      }
+
+      // Fişteki tarih farklı bir ay/yıl ise (düzenleme modunda değilken) o aya geç
+      let switchedLabel = '';
+      if (!els.editEntryId.value && res.year && res.month && (res.year !== activeYear || res.month !== activeMonth)) {
+        if (!Array.isArray(state.years)) state.years = [2026, 2027];
+        if (!state.years.includes(res.year)) state.years.push(res.year);
+        activeYear = res.year;
+        activeMonth = res.month;
+        renderAll();
+        const mName = window.TaxiCalc.MONTH_NAMES_TR[res.month - 1] || `${res.month}. ay`;
+        switchedLabel = `Tarih (${res.date}) nedeniyle ${mName} ${res.year} seçildi. `;
+      }
+
+      const filled = [];
+      if (res.day) {
+        els.inDay.value = res.day;
+        filled.push(els.inDay);
+      }
+      if (res.startTid) {
+        els.inStart.value = res.startTid;
+        filled.push(els.inStart);
+      }
+      if (res.slutTid) {
+        els.inSlut.value = res.slutTid;
+        filled.push(els.inSlut);
+      }
+      if (res.trafikKm !== null) {
+        els.inTrafikKm.value = res.trafikKm;
+        filled.push(els.inTrafikKm);
+      }
+      if (res.betaldaKm !== null) {
+        els.inBetaldaKm.value = res.betaldaKm;
+        filled.push(els.inBetaldaKm);
+      }
+      if (res.kasa !== null) {
+        els.inKasa.value = formatKr(res.kasa);
+        filled.push(els.inKasa);
+      }
+
+      updateLiveEntryPreview();
+      flashOcrFilled(filled);
+
+      const engineLabel = res.engine === 'gemini' ? '🤖 Gemini AI' : '🔍 Yerel OCR';
+      const parts = [];
+      if (res.date) parts.push(`Tarih: ${res.date}`);
+      if (res.kasa !== null) parts.push(`Kasa: ${formatKr(res.kasa)} kr`);
+      if (res.turer !== null) parts.push(`Turer: ${res.turer}`);
+      if (res.kontant > 0 || res.kontokort > 0) {
+        parts.push(`(Kontant ${formatKr(res.kontant)} · Kart ${formatKr(res.kontokort)} · Faktura ${formatKr(res.faktura)})`);
+      }
+
+      els.ocrStatusBar.classList.remove('ocr-loading', 'ocr-error');
+      els.ocrStatusBar.classList.add('ocr-success');
+
+      if (filled.length === 0) {
+        els.ocrStatusText.textContent = `${engineLabel}: Fişten okunabilir değer bulunamadı.`;
+        els.ocrStatusMeta.textContent = 'Daha net ve dik bir fotoğraf çekin ya da Ayarlar\'dan Gemini AI modunu etkinleştirin.';
+      } else {
+        els.ocrStatusText.textContent = `${engineLabel} ile ${filled.length} alan dolduruldu${parts.length ? ' · ' + parts.join(' · ') : ''}`;
+        const fallbackNote = res.fallbackReason ? `Not: Gemini yanıt vermediği için yerel OCR kullanıldı (${res.fallbackReason}). ` : '';
+        els.ocrStatusMeta.textContent = `${fallbackNote}${switchedLabel}Değerleri kontrol edip Kaydet'e basın (varsa App tutarını ekleyebilirsiniz).`;
+      }
+
+      if (res.rawText) {
+        els.ocrRawText.textContent = res.rawText;
+        els.ocrRawDetails.classList.remove('hidden');
+      }
+
+      showToast(filled.length > 0 ? 'Fiş okundu — değerleri kontrol edip Kaydet\'e basın.' : 'Fişten değer okunamadı.');
+    } catch (err) {
+      els.ocrStatusBar.classList.remove('ocr-loading', 'ocr-success');
+      els.ocrStatusBar.classList.add('ocr-error');
+      els.ocrStatusText.textContent = 'Fiş taranamadı';
+      els.ocrStatusMeta.textContent = err && err.message ? err.message : String(err);
+      showToast('Fiş tarama hatası.');
+    }
+  }
+
+  [els.receiptCameraInput, els.receiptFileInput].forEach(inp => {
+    if (!inp) return;
+    inp.addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (file) handleReceiptFile(file);
+    });
+  });
+
+  if (els.ocrCloseBtn) {
+    els.ocrCloseBtn.addEventListener('click', () => {
+      els.ocrStatusBar.classList.add('hidden');
+    });
+  }
+
+  if (els.ocrModePill) {
+    els.ocrModePill.addEventListener('click', () => {
+      switchToTab('settings');
+      if (els.ocrMode) els.ocrMode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }
+
+  function saveOcrInputsToCfg() {
+    if (!window.ReceiptOcr) return null;
+    const saved = window.ReceiptOcr.saveConfig({
+      mode: els.ocrMode.value,
+      model: els.ocrGeminiModel.value,
+      apiKey: els.ocrGeminiKey.value
+    });
+    updateOcrModePill(saved);
+    return saved;
+  }
+
+  if (els.toggleOcrKeyVisBtn) {
+    els.toggleOcrKeyVisBtn.addEventListener('click', () => {
+      const isPwd = els.ocrGeminiKey.type === 'password';
+      els.ocrGeminiKey.type = isPwd ? 'text' : 'password';
+      els.toggleOcrKeyVisBtn.textContent = isPwd ? 'Gizle' : 'Göster';
+    });
+  }
+
+  if (els.ocrMode) {
+    els.ocrMode.addEventListener('change', () => {
+      saveOcrInputsToCfg();
+      els.ocrSettingsMsg.textContent = 'Tarama modu güncellendi.';
+    });
+  }
+
+  if (els.ocrGeminiModel) {
+    els.ocrGeminiModel.addEventListener('change', () => {
+      saveOcrInputsToCfg();
+      els.ocrSettingsMsg.textContent = 'Gemini modeli güncellendi.';
+    });
+  }
+
+  if (els.ocrSaveBtn) {
+    els.ocrSaveBtn.addEventListener('click', () => {
+      saveOcrInputsToCfg();
+      els.ocrSettingsMsg.textContent = 'OCR ayarları bu cihaza kaydedildi.';
+      showToast('Fiş tarama ayarları kaydedildi.');
+    });
+  }
+
+  if (els.ocrTestBtn) {
+    els.ocrTestBtn.addEventListener('click', async () => {
+      const cfg = saveOcrInputsToCfg();
+      els.ocrSettingsMsg.textContent = 'Gemini API bağlantısı test ediliyor...';
+      try {
+        const res = await window.ReceiptOcr.testGeminiKey(cfg.apiKey, cfg.model);
+        els.ocrSettingsMsg.textContent = `Başarılı! ${res.model} ile bağlantı doğrulandı.`;
+        showToast('Gemini API bağlantısı başarılı!');
+      } catch (err) {
+        els.ocrSettingsMsg.textContent = err && err.message ? err.message : String(err);
+      }
+    });
+  }
+
+  if (els.ocrClearBtn) {
+    els.ocrClearBtn.addEventListener('click', () => {
+      if (!confirm('Bu cihazdaki Gemini API anahtarı silinecek. Emin misiniz?')) return;
+      els.ocrGeminiKey.value = '';
+      saveOcrInputsToCfg();
+      els.ocrSettingsMsg.textContent = 'Gemini API anahtarı temizlendi (Hibrit/Yerel OCR ile kullanmaya devam edebilirsiniz).';
+      showToast('API anahtarı temizlendi.');
+    });
+  }
 
   async function pullOnStartup() {
     if (!window.GistSync) return;

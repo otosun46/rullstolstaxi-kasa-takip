@@ -538,6 +538,133 @@ body {
   color: var(--accent);
 }
 
+/* Receipt OCR Scanner */
+.entry-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ocr-trigger-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ocr-mode-pill {
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.ocr-mode-pill:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.ocr-status-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.ocr-status-bar.ocr-loading {
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.ocr-status-bar.ocr-success {
+  border-color: rgba(34, 197, 94, 0.5);
+  background: rgba(16, 42, 35, 0.45);
+}
+
+.ocr-status-bar.ocr-error {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(69, 18, 24, 0.45);
+}
+
+.ocr-thumb {
+  width: 52px;
+  height: 70px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.ocr-status-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ocr-status-text {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ocr-status-meta {
+  margin-top: 3px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.ocr-raw-details {
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.ocr-raw-details summary {
+  cursor: pointer;
+  color: var(--accent);
+  user-select: none;
+}
+
+.ocr-raw-details pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 150px;
+  overflow: auto;
+  background: rgba(11, 17, 32, 0.8);
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  font-size: 0.72rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #cbd5e1;
+}
+
+@keyframes ocrFillFlash {
+  0% {
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35);
+  }
+  100% {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+}
+
+.field input.ocr-filled {
+  animation: ocrFillFlash 1.8s ease-out;
+}
+
+.inline-link {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.inline-link:hover {
+  color: #7dd3fc;
+}
+
 /* Toggle Switch */
 .toggle-group {
   display: flex;
