@@ -61,7 +61,7 @@
   function loadImageFromFile(file) {
     return new Promise((resolve, reject) => {
       if (typeof createImageBitmap === 'function') {
-        createImageBitmap(file)
+        createImageBitmap(file, { imageOrientation: 'from-image' })
           .then(bmp => resolve({ source: bmp, width: bmp.width, height: bmp.height, close: () => bmp.close && bmp.close() }))
           .catch(() => fallbackImg());
       } else {
@@ -92,18 +92,26 @@
     const maxDim = options.maxDim || 1600;
     const enhanceForOcr = Boolean(options.enhanceForOcr);
     const quality = options.quality || 0.86;
+    const rotationDeg = ((Number(options.rotationDeg) || 0) % 360 + 360) % 360;
 
     const loaded = await loadImageFromFile(file);
     try {
       const scale = Math.min(1, maxDim / Math.max(loaded.width, loaded.height));
-      const w = Math.max(1, Math.round(loaded.width * scale));
-      const h = Math.max(1, Math.round(loaded.height * scale));
+      const drawW = Math.max(1, Math.round(loaded.width * scale));
+      const drawH = Math.max(1, Math.round(loaded.height * scale));
+      const swap = rotationDeg === 90 || rotationDeg === 270;
+      const w = swap ? drawH : drawW;
+      const h = swap ? drawW : drawH;
 
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d');
-      ctx.drawImage(loaded.source, 0, 0, w, h);
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      if (rotationDeg) ctx.rotate((rotationDeg * Math.PI) / 180);
+      ctx.drawImage(loaded.source, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
 
       if (enhanceForOcr) {
         const imgData = ctx.getImageData(0, 0, w, h);
@@ -133,10 +141,22 @@
 
       const dataUrl = canvas.toDataURL('image/jpeg', quality);
       const base64 = dataUrl.split(',')[1] || '';
-      return { dataUrl, base64, mimeType: 'image/jpeg', width: w, height: h };
+      return { dataUrl, base64, mimeType: 'image/jpeg', width: w, height: h, rotationDeg };
     } finally {
       loaded.close();
     }
+  }
+
+  function scoreResult(res) {
+    if (!res) return 0;
+    let s = 0;
+    if (res.day) s += 1;
+    if (res.startTid) s += 1;
+    if (res.slutTid) s += 1;
+    if (res.trafikKm !== null) s += 1;
+    if (res.betaldaKm !== null) s += 1;
+    if (res.kasa !== null && res.kasa > 0) s += 2;
+    return s;
   }
 
   function cleanTimeStr(val) {
@@ -354,16 +374,17 @@
   /**
    * Google Gemini Vision API ile fiş okuma
    */
-  async function scanWithGemini(file, cfg, onProgress) {
+  async function scanWithGeminiOnce(file, cfg, onProgress, rotationDeg = 0) {
     if (!cfg.apiKey) {
       throw new Error('Gemini API anahtarı girilmemiş.');
     }
 
-    onProgress && onProgress('Fotoğraf hazırlanıyor...');
-    const img = await prepareImage(file, { maxDim: 1600, enhanceForOcr: false, quality: 0.86 });
+    onProgress && onProgress(rotationDeg ? `Fotoğraf ${rotationDeg}° döndürülüp hazırlanıyor...` : 'Fotoğraf hazırlanıyor...');
+    const img = await prepareImage(file, { maxDim: 1600, enhanceForOcr: false, quality: 0.86, rotationDeg });
 
     const prompt = [
       'Bu fotoğraf İsveç taksi günlük vardiya raporudur (Megtax Körpassrapport).',
+      'Fotoğraf yan (90°/270°) veya ters (180°) çekilmiş olabilir; okumadan önce metnin yönünü dikkate alarak tüm satırları doğru sırada oku.',
       'Yalnızca GÜNLÜK vardiya değerlerini çıkar. "ACKUMULERADE TOTALER" (kümülatif toplam sayaçlar) bölümünü KESİNLİKLE YOKSAY.',
       'Kasa tutarı = KONTANT + KONTOKORT + FAKTURA toplamıdır (BRUTTO, KDV dahil tutar; NETTO değil).',
       'Yalnızca aşağıdaki JSON nesnesini döndür, başka metin ekleme:',
@@ -403,7 +424,7 @@
     };
 
     const { data } = await callGeminiWithFallback(cfg.apiKey, cfg.model, payload, mdl => {
-      onProgress && onProgress(`Gemini AI (${mdl}) fişi okuyor...`);
+      onProgress && onProgress(`Gemini AI (${mdl}) fişi okuyor${rotationDeg ? ` (${rotationDeg}°)` : ''}...`);
     });
 
     const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n').trim() || '';
@@ -421,7 +442,34 @@
       parsed = JSON.parse(matchObj[0]);
     }
 
-    return normalizeResult(parsed, 'gemini', jsonText);
+    return {
+      result: normalizeResult(parsed, 'gemini', jsonText),
+      img
+    };
+  }
+
+  async function scanWithGemini(file, cfg, onProgress, rotationDeg = 0) {
+    const first = await scanWithGeminiOnce(file, cfg, onProgress, rotationDeg);
+    let best = first.result;
+    let bestRot = rotationDeg;
+
+    // Yatay (yan çekilmiş) fiş fotoğrafında eksik okuma olursa 90° ve 270° ile otomatik tekrar dene
+    if (rotationDeg === 0 && first.img.width > first.img.height && scoreResult(best) < 5) {
+      for (const deg of [90, 270]) {
+        try {
+          const attempt = await scanWithGeminiOnce(file, cfg, onProgress, deg);
+          if (scoreResult(attempt.result) > scoreResult(best)) {
+            best = attempt.result;
+            bestRot = deg;
+            if (scoreResult(best) >= 6) break;
+          }
+        } catch {
+          // ilk sonucu koru
+        }
+      }
+    }
+
+    return { ...best, appliedRotation: bestRot };
   }
 
   function loadTesseractScript() {
@@ -470,16 +518,33 @@
   /**
    * Cihaz içi ücretsiz Tesseract.js OCR ile fiş okuma
    */
-  async function scanWithLocalOcr(file, onProgress) {
+  async function scanWithLocalOcr(file, onProgress, rotationDeg = 0) {
     activeProgressCb = onProgress || null;
     try {
-      onProgress && onProgress('Fiş görüntüsü netleştiriliyor...');
-      const img = await prepareImage(file, { maxDim: 1800, enhanceForOcr: true, quality: 0.92 });
+      onProgress && onProgress(rotationDeg ? `Fiş ${rotationDeg}° döndürülüp netleştiriliyor...` : 'Fiş görüntüsü netleştiriliyor...');
+      const img = await prepareImage(file, { maxDim: 1800, enhanceForOcr: true, quality: 0.92, rotationDeg });
       const worker = await getTesseractWorker();
       onProgress && onProgress('Fiş metni taranıyor...');
       const res = await worker.recognize(img.dataUrl);
-      const text = res?.data?.text || '';
-      return parseReceiptText(text);
+      let best = parseReceiptText(res?.data?.text || '');
+      let bestRot = rotationDeg;
+
+      // Yatay fiş fotoğrafı yan çekildiyse 90° ve 270° açılarla otomatik dene
+      if (rotationDeg === 0 && img.width > img.height && scoreResult(best) < 4) {
+        for (const deg of [90, 270]) {
+          onProgress && onProgress(`Fotoğraf yan görünüyor, ${deg}° döndürülüp deneniyor...`);
+          const rotImg = await prepareImage(file, { maxDim: 1800, enhanceForOcr: true, quality: 0.92, rotationDeg: deg });
+          const rotRes = await worker.recognize(rotImg.dataUrl);
+          const candidate = parseReceiptText(rotRes?.data?.text || '');
+          if (scoreResult(candidate) > scoreResult(best)) {
+            best = candidate;
+            bestRot = deg;
+            if (scoreResult(best) >= 5) break;
+          }
+        }
+      }
+
+      return { ...best, appliedRotation: bestRot };
     } finally {
       activeProgressCb = null;
     }
@@ -488,37 +553,41 @@
   /**
    * Hibrit tarama yöneticisi
    */
-  async function scanReceipt(file, onProgress) {
+  async function scanReceipt(file, onProgress, options = {}) {
     const cfg = loadConfig();
-    const previewImg = await prepareImage(file, { maxDim: 480, enhanceForOcr: false, quality: 0.72 });
+    const rotationDeg = ((Number(options.rotationDeg) || 0) % 360 + 360) % 360;
 
     let result = null;
     let fallbackReason = null;
 
     if (cfg.mode === 'local') {
-      result = await scanWithLocalOcr(file, onProgress);
+      result = await scanWithLocalOcr(file, onProgress, rotationDeg);
     } else if (cfg.mode === 'gemini') {
       if (!cfg.apiKey) {
         throw new Error('Sadece Gemini modu seçili ancak API anahtarı yok. "Vergi Tablosu & Yedek" sekmesinden Gemini API anahtarınızı girin veya modu "Hibrit / Yerel OCR" yapın.');
       }
-      result = await scanWithGemini(file, cfg, onProgress);
+      result = await scanWithGemini(file, cfg, onProgress, rotationDeg);
     } else {
       // 'auto' (Hibrit)
       if (cfg.apiKey) {
         try {
-          result = await scanWithGemini(file, cfg, onProgress);
+          result = await scanWithGemini(file, cfg, onProgress, rotationDeg);
         } catch (err) {
           fallbackReason = err.message || 'Gemini erişilemedi';
           onProgress && onProgress('Gemini yanıt vermedi, yerel OCR ile deneniyor...');
-          result = await scanWithLocalOcr(file, onProgress);
+          result = await scanWithLocalOcr(file, onProgress, rotationDeg);
         }
       } else {
-        result = await scanWithLocalOcr(file, onProgress);
+        result = await scanWithLocalOcr(file, onProgress, rotationDeg);
       }
     }
 
+    const finalRot = result.appliedRotation ?? rotationDeg;
+    const previewImg = await prepareImage(file, { maxDim: 480, enhanceForOcr: false, quality: 0.72, rotationDeg: finalRot });
+
     return {
       ...result,
+      appliedRotation: finalRot,
       previewDataUrl: previewImg.dataUrl,
       fallbackReason
     };

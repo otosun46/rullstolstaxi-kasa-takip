@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="src/styles.css?v=10" />
+  <link rel="stylesheet" href="src/styles.css?v=11" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -205,7 +205,10 @@
                 <pre id="ocrRawText"></pre>
               </details>
             </div>
-            <button type="button" id="ocrCloseBtn" class="icon-btn" title="Kapat">✕</button>
+            <div class="ocr-status-actions">
+              <button type="button" id="ocrRotateBtn" class="icon-btn hidden" title="Fotoğrafı 90° döndürüp tekrar oku">↻ 90° Döndür</button>
+              <button type="button" id="ocrCloseBtn" class="icon-btn" title="Kapat">✕</button>
+            </div>
           </div>
 
           <form id="entryForm" class="entry-form-grid">
@@ -502,13 +505,13 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="src/seedDefault.js?v=10"></script>
-  <script src="src/data2026.js?v=10"></script>
-  <script src="src/skattetabell.js?v=10"></script>
-  <script src="src/calc.js?v=10"></script>
-  <script src="src/xlsxExport.js?v=10"></script>
-  <script src="src/gistSync.js?v=10"></script>
-  <script src="src/receiptOcr.js?v=10"></script>
-  <script src="src/app.js?v=10"></script>
+  <script src="src/seedDefault.js?v=11"></script>
+  <script src="src/data2026.js?v=11"></script>
+  <script src="src/skattetabell.js?v=11"></script>
+  <script src="src/calc.js?v=11"></script>
+  <script src="src/xlsxExport.js?v=11"></script>
+  <script src="src/gistSync.js?v=11"></script>
+  <script src="src/receiptOcr.js?v=11"></script>
+  <script src="src/app.js?v=11"></script>
 </body>
 </html>

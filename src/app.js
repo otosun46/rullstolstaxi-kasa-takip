@@ -271,6 +271,7 @@
     ocrStatusMeta: document.getElementById('ocrStatusMeta'),
     ocrRawDetails: document.getElementById('ocrRawDetails'),
     ocrRawText: document.getElementById('ocrRawText'),
+    ocrRotateBtn: document.getElementById('ocrRotateBtn'),
     ocrCloseBtn: document.getElementById('ocrCloseBtn'),
     entryForm: document.getElementById('entryForm'),
     editEntryId: document.getElementById('editEntryId'),
@@ -1192,6 +1193,9 @@
   });
 
   // Receipt OCR Controls & Scanning Flow
+  let lastReceiptFile = null;
+  let lastReceiptRotation = 0;
+
   function flashOcrFilled(inputs) {
     inputs.forEach(el => {
       if (!el) return;
@@ -1201,19 +1205,26 @@
     });
   }
 
-  async function handleReceiptFile(file) {
+  async function handleReceiptFile(file, rotationDeg = 0) {
     if (!file || !window.ReceiptOcr) return;
+    lastReceiptFile = file;
+    lastReceiptRotation = ((Number(rotationDeg) || 0) % 360 + 360) % 360;
+
     els.ocrStatusBar.classList.remove('hidden', 'ocr-error', 'ocr-success');
     els.ocrStatusBar.classList.add('ocr-loading');
     els.ocrThumb.classList.add('hidden');
     els.ocrRawDetails.classList.add('hidden');
+    if (els.ocrRotateBtn) els.ocrRotateBtn.classList.add('hidden');
     els.ocrStatusText.textContent = 'Fiş hazırlanıyor...';
     els.ocrStatusMeta.textContent = 'Fotoğraf işleniyor, lütfen bekleyin.';
 
     try {
       const res = await window.ReceiptOcr.scanReceipt(file, msg => {
         els.ocrStatusText.textContent = msg;
-      });
+      }, { rotationDeg: lastReceiptRotation });
+
+      lastReceiptRotation = res.appliedRotation ?? lastReceiptRotation;
+      if (els.ocrRotateBtn) els.ocrRotateBtn.classList.remove('hidden');
 
       if (res.previewDataUrl) {
         els.ocrThumb.src = res.previewDataUrl;
@@ -1293,6 +1304,7 @@
       els.ocrStatusBar.classList.add('ocr-error');
       els.ocrStatusText.textContent = 'Fiş taranamadı';
       els.ocrStatusMeta.textContent = err && err.message ? err.message : String(err);
+      if (els.ocrRotateBtn && lastReceiptFile) els.ocrRotateBtn.classList.remove('hidden');
       showToast('Fiş tarama hatası.');
     }
   }
@@ -1302,9 +1314,16 @@
     inp.addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
-      if (file) handleReceiptFile(file);
+      if (file) handleReceiptFile(file, 0);
     });
   });
+
+  if (els.ocrRotateBtn) {
+    els.ocrRotateBtn.addEventListener('click', () => {
+      if (!lastReceiptFile) return;
+      handleReceiptFile(lastReceiptFile, (lastReceiptRotation + 90) % 360);
+    });
+  }
 
   if (els.ocrCloseBtn) {
     els.ocrCloseBtn.addEventListener('click', () => {
